@@ -1,0 +1,160 @@
+import React, { useState } from 'react';
+import { 
+  Coffee, 
+  ShoppingCart, 
+  Receipt, 
+  BarChart3, 
+  LogOut,
+  Package,
+  Home,
+  History,
+  Wallet,
+  Menu,
+  X,
+  Users
+} from 'lucide-react';
+import { auth } from '../lib/firebase';
+
+interface SidebarProps {
+  currentTab: string;
+  setTab: (tab: string) => void;
+  isAdmin?: boolean;
+}
+
+export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const allNavItems = [
+    { id: 'home', label: 'Dashboard', icon: Home },
+    { id: 'pos', label: 'Kasir', icon: ShoppingCart },
+    { id: 'history', label: 'Riwayat Order', icon: History },
+    { id: 'expenses', label: 'Pengeluaran', icon: Receipt },
+    { id: 'transactions', label: 'Transaksi', icon: Wallet },
+    { id: 'catalog', label: 'Katalog Menu', icon: Package },
+    { id: 'employees', label: 'Karyawan', icon: Users },
+    { id: 'reports', label: 'Laporan', icon: BarChart3 },
+  ];
+
+  const navItems = isAdmin ? allNavItems : allNavItems.filter(item => item.id === 'pos' || item.id === 'history');
+
+  const SidebarContent = () => (
+    <>
+      <div className="p-6 flex flex-col items-center gap-3 border-b border-rose-700">
+        <div className="w-24 h-24 rounded-full bg-white flex items-center justify-center overflow-hidden mb-2 shadow-lg border-2 border-orange-100">
+          <img 
+            src="/logo.jpeg" 
+            alt="Logo Kedai Cle and Gema" 
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+              e.currentTarget.parentElement?.classList.add('bg-orange-400', 'p-4');
+              const icon = document.createElement('div');
+              icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><path d="M17 8h1a4 4 0 1 1 0 8h-1"></path><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path><line x1="6" x2="6" y1="2" y2="4"></line><line x1="10" x2="10" y1="2" y2="4"></line><line x1="14" x2="14" y1="2" y2="4"></line></svg>';
+              e.currentTarget.parentElement?.appendChild(icon);
+            }}
+          />
+        </div>
+        <span className="text-xl font-bold tracking-wide text-center">Kedai<br/>Cle and Gema</span>
+      </div>
+      
+      <nav className="flex-1 py-6 px-4 space-y-2 overflow-y-auto">
+        {navItems.map(item => {
+          const Icon = item.icon;
+          const isActive = currentTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setTab(item.id);
+                setIsMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                isActive 
+                  ? 'bg-white text-rose-600 font-bold shadow-sm' 
+                  : 'text-rose-100 hover:bg-rose-700 hover:text-white'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-4 border-t border-rose-700 shrink-0">
+        <div className="flex items-center justify-between px-4 py-2 text-sm text-rose-200">
+          <span className="truncate pr-2 font-medium">{auth.currentUser?.email?.replace('@cafepos.com', '')}</span>
+          <button 
+            onClick={() => auth.signOut()}
+            className="p-2 hover:bg-rose-700 rounded-lg transition-colors text-rose-200 hover:text-white"
+            title="Keluar"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile & Tablet Portrait Top Header */}
+      <div className="lg:hidden flex items-center justify-between bg-rose-600 text-white px-4 py-3 z-20 shrink-0 shadow-md">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden border border-orange-200 shrink-0">
+            <img 
+              src="/logo.jpeg" 
+              alt="Logo Kedai Cle and Gema" 
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          </div>
+          <div>
+            <span className="font-bold text-base leading-tight block">Kedai Cle & Gema</span>
+            <span className="text-[11px] text-rose-200 font-medium">
+              {navItems.find(i => i.id === currentTab)?.label || 'POS System'}
+            </span>
+          </div>
+        </div>
+        <button 
+          onClick={() => setIsMobileMenuOpen(true)} 
+          className="p-2 -mr-1 text-white hover:bg-rose-700 active:bg-rose-800 rounded-xl transition-colors flex items-center gap-2 bg-rose-700/50 border border-rose-500/50"
+        >
+          <Menu className="w-5 h-5" />
+          <span className="text-xs font-semibold pr-1">Menu</span>
+        </button>
+      </div>
+
+      {/* Mobile & Tablet Portrait Drawer Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="lg:hidden fixed inset-0 bg-slate-900/60 z-40 backdrop-blur-sm animate-in fade-in duration-200" 
+          onClick={() => setIsMobileMenuOpen(false)} 
+        />
+      )}
+
+      {/* Mobile & Tablet Portrait Drawer */}
+      <div 
+        className={`lg:hidden fixed inset-y-0 left-0 w-72 max-w-[80vw] bg-rose-600 text-white flex flex-col z-50 transform transition-transform duration-300 ease-in-out shadow-2xl ${
+          isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <button 
+          onClick={() => setIsMobileMenuOpen(false)}
+          className="absolute top-4 right-4 p-2 text-rose-200 hover:text-white hover:bg-rose-700 rounded-full transition-colors"
+        >
+          <X className="w-6 h-6" />
+        </button>
+        <SidebarContent />
+      </div>
+
+      {/* Desktop & Tablet Landscape Fixed Sidebar */}
+      <div className="hidden lg:flex w-60 xl:w-64 h-screen bg-rose-600 text-white flex-col z-20 shrink-0 shadow-lg">
+        <SidebarContent />
+      </div>
+    </>
+  );
+}
+

@@ -1,0 +1,6 @@
+{
+  "name": "Kedai Cle and Gema",
+  "description": "A web-based Point of Sale (POS) application for a cafe with quick ordering, QRIS/Cash payment, offline/online support, and real-time syncing via Firebase.",
+  "requestFramePermissions": ["bluetooth"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

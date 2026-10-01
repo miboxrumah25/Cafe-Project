@@ -1,0 +1,263 @@
+import React, { useState, useEffect } from 'react';
+import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { CatalogItem } from '../types';
+import { Plus, Edit2, Trash2, X, Check } from 'lucide-react';
+import { formatIDR, parseIDR } from '../lib/format';
+
+export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
+  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [grabFoodPrice, setGrabFoodPrice] = useState('');
+  const [type] = useState<'sale'>('sale');
+  const [category, setCategory] = useState<'makanan' | 'minuman'>('makanan');
+
+  const [image, setImage] = useState<string>('');
+
+  useEffect(() => {
+    const q = query(collection(db, 'catalog'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetched: CatalogItem[] = [];
+      snapshot.forEach(doc => {
+        fetched.push({ id: doc.id, ...doc.data() } as CatalogItem);
+      });
+      // Sort by name
+      fetched.sort((a, b) => a.name.localeCompare(b.name));
+      setItems(fetched);
+      setLoading(false);
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'catalog');
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedPrice = parseFloat(parseIDR(price));
+    const parsedGrabFoodPrice = grabFoodPrice ? parseFloat(parseIDR(grabFoodPrice)) : 0;
+    if (!name || isNaN(parsedPrice)) return;
+
+    try {
+      if (editingId) {
+        await updateDoc(doc(db, 'catalog', editingId), {
+          name,
+          price: parsedPrice,
+          ...(grabFoodPrice ? { grabFoodPrice: parsedGrabFoodPrice } : {}),
+          type: 'sale',
+          category,
+          image,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await addDoc(collection(db, 'catalog'), {
+          name,
+          price: parsedPrice,
+          ...(grabFoodPrice ? { grabFoodPrice: parsedGrabFoodPrice } : {}),
+          type: 'sale',
+          category,
+          image,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      resetForm();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'catalog');
+    }
+  };
+
+  const handleEdit = (item: CatalogItem) => {
+    setName(item.name);
+    setPrice(formatIDR(item.price));
+    setGrabFoodPrice(item.grabFoodPrice ? formatIDR(item.grabFoodPrice) : '');
+    setCategory(item.category || 'makanan');
+    setImage(item.image || '');
+    setEditingId(item.id);
+    setShowForm(true);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Hapus barang ini dari katalog?')) return;
+    try {
+      await deleteDoc(doc(db, 'catalog', id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `catalog/${id}`);
+    }
+  };
+
+  const resetForm = () => {
+    setName('');
+    setPrice('');
+    setGrabFoodPrice('');
+    setCategory('makanan');
+    setImage('');
+    setEditingId(null);
+    setShowForm(false);
+  };
+
+  return (
+    <div className="p-4 sm:p-6 md:p-8 max-w-5xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Katalog Menu</h1>
+          <p className="text-slate-500 mt-1 text-sm sm:text-base">Kelola menu penjualan dan daftar belanjaan rutin.</p>
+        </div>
+        {isAdmin && !showForm && (
+          <button
+            onClick={() => setShowForm(true)}
+            className="bg-amber-500 hover:bg-amber-600 text-white px-4 sm:px-5 py-2.5 rounded-xl font-medium flex items-center justify-center gap-2 transition-colors shadow-sm text-sm sm:text-base self-start sm:self-auto"
+          >
+            <Plus className="w-5 h-5" />
+            Tambah Barang
+          </button>
+        )}
+      </div>
+
+      {isAdmin && showForm && (
+        <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 mb-8">
+          <div className="flex items-center justify-between mb-4 sm:mb-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-800">{editingId ? 'Edit Barang' : 'Tambah Barang Baru'}</h2>
+            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 p-1">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
+          <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="sm:col-span-2 md:col-span-2">
+              <label className="block text-sm font-medium text-slate-700 mb-1">Nama Barang</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={e => setName(e.target.value)}
+                className="w-full px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm sm:text-base"
+                placeholder="Misal: Kopi Susu Aren"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Harga (Rp)</label>
+              <input
+                type="text"
+                required
+                value={price}
+                onChange={e => setPrice(formatIDR(e.target.value))}
+                className="w-full px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm sm:text-base"
+                placeholder="25.000"
+              />
+            </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Harga GrabFood (Rp)</label>
+                <input
+                  type="text"
+                  value={grabFoodPrice}
+                  onChange={e => setGrabFoodPrice(formatIDR(e.target.value))}
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm sm:text-base"
+                  placeholder="Opsional (misal: 30.000)"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Kategori</label>
+                <select
+                  value={category}
+                  onChange={e => setCategory(e.target.value as 'makanan' | 'minuman')}
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all bg-white text-sm sm:text-base"
+                >
+                  <option value="makanan">Makanan</option>
+                  <option value="minuman">Minuman</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2 md:col-span-4">
+                <label className="block text-sm font-medium text-slate-700 mb-1">Foto Menu (Opsional)</label>
+                <div className="flex items-center gap-4">
+                  {image && (
+                    <img src={image} alt="Preview" className="w-16 h-16 object-cover rounded-lg border border-slate-200" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 transition-all"
+                  />
+                </div>
+              </div>
+            <div className="sm:col-span-2 md:col-span-4 flex justify-end mt-2">
+              <button
+                type="submit"
+                className="w-full sm:w-auto bg-slate-900 text-white px-6 py-2.5 rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors text-sm sm:text-base"
+              >
+                <Check className="w-5 h-5" />
+                Simpan Barang
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-12 text-slate-400 animate-pulse">Memuat katalog...</div>
+      ) : (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          {items.filter(i => i.type === 'sale').length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-sm">Belum ada item penjualan.</div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {items.filter(i => i.type === 'sale').map(item => (
+                <li key={item.id} className="p-4 hover:bg-slate-50 flex items-center justify-between group">
+                  <div className="flex items-center gap-4">
+                    {item.image ? (
+                      <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-white" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center">
+                        <span className="text-slate-300 text-[10px] font-medium">No pic</span>
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-medium text-slate-900">
+                        {item.name}
+                        {item.category && (
+                          <span className="ml-2 text-xs font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                            {item.category}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-emerald-600 font-semibold text-sm">
+                        Rp. {formatIDR(item.price)}
+                        {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Grab: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
+                      </div>
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex gap-2 opacity-100 transition-opacity">
+                      <button onClick={() => handleEdit(item)} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-200 shadow-sm">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => handleDelete(item.id)} className="p-2 text-slate-400 hover:text-rose-600 bg-white rounded-lg border border-slate-200 shadow-sm">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
