@@ -365,7 +365,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
 
                     {t.orderType === 'grabfood' && (
                       <span className="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md text-xs border border-emerald-200">
-                        GrabFood
+                        Pesanan Online Aplikasi
                       </span>
                     )}
                     {t.orderType === 'takeaway' && (
@@ -468,7 +468,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </div>
                 <div className="flex justify-between">
                   <span>Tipe:</span>
-                  <span className="font-bold text-slate-900">{viewingTx.orderType === 'grabfood' ? 'GrabFood' : viewingTx.orderType === 'takeaway' ? 'Dibungkus' : 'Dine-In'}</span>
+                  <span className="font-bold text-slate-900">{viewingTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : viewingTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
@@ -573,7 +573,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 <div className="flex justify-between">
                   <span>Tipe:</span>
                   <span className="font-bold text-slate-900">
-                    {viewingKitchenTx.orderType === 'grabfood' ? 'GrabFood' : viewingKitchenTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}
+                    {viewingKitchenTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : viewingKitchenTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}
                   </span>
                 </div>
                 <div className="flex justify-between">

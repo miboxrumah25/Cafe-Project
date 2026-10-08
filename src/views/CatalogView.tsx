@@ -162,7 +162,7 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
               />
             </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Harga GrabFood (Rp)</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Harga Pesanan Online Aplikasi (Grab/Gojek/Shopee) (Rp)</label>
                 <input
                   type="text"
                   value={grabFoodPrice}
@@ -238,7 +238,7 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                       </div>
                       <div className="text-emerald-600 font-semibold text-sm">
                         Rp. {formatIDR(item.price)}
-                        {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Grab: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
+                        {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Online App: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
                       </div>
                     </div>
                   </div>

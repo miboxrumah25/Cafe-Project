@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem, TransactionItem, Transaction } from '../types';
-import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight } from 'lucide-react';
+import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone } from 'lucide-react';
 import { format } from 'date-fns';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, printKitchenReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
 import { formatIDR, parseIDR } from '../lib/format';
@@ -17,7 +17,7 @@ export function PosView() {
   const [cashPaidInput, setCashPaidInput] = useState<string>('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood'>('dine-in');
+  const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood' | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [nameError, setNameError] = useState(false);
   const customerInputRef = useRef<HTMLInputElement>(null);
@@ -144,7 +144,7 @@ export function PosView() {
         createdAt: serverTimestamp(),
         customerName: customerName.trim(),
         orderNumber,
-        orderType
+        orderType: orderType || 'dine-in'
       };
 
       const docRef = await addDoc(collection(db, 'transactions'), newTxData);
@@ -168,12 +168,89 @@ export function PosView() {
     }
   };
 
+  if (!orderType) {
+    return (
+      <div className="flex-1 h-full bg-gradient-to-br from-slate-50 via-amber-50/20 to-slate-100 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="max-w-xl w-full bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-xl border border-slate-200/80 text-center animate-in fade-in zoom-in-95 duration-200">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-amber-500/10 text-amber-600 rounded-3xl flex items-center justify-center mx-auto mb-4 sm:mb-5 shadow-inner">
+            <Utensils className="w-8 h-8 sm:w-10 sm:h-10 text-amber-600" />
+          </div>
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 mb-2">
+            Pilih Tipe Pesanan
+          </h2>
+          <p className="text-slate-500 text-xs sm:text-sm md:text-base mb-6 sm:mb-8 max-w-md mx-auto">
+            Silakan tentukan jenis pesanan terlebih dahulu sebelum melanjutkan memilih menu kasir:
+          </p>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:gap-4 text-left">
+            <button
+              onClick={() => setOrderType('dine-in')}
+              className="group p-4 sm:p-5 rounded-2xl border-2 border-slate-200 hover:border-slate-900 bg-white hover:bg-slate-50 transition-all shadow-sm hover:shadow-md flex items-center justify-between cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3.5 sm:gap-4">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center group-hover:bg-slate-900 group-hover:text-white transition-colors shrink-0">
+                  <Utensils className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900 text-sm sm:text-base">Makan di Tempat</div>
+                  <div className="text-xs text-slate-500">Pesanan dinikmati di meja kafe (Dine-in)</div>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-1 transition-all shrink-0" />
+            </button>
+
+            <button
+              onClick={() => setOrderType('takeaway')}
+              className="group p-4 sm:p-5 rounded-2xl border-2 border-slate-200 hover:border-amber-600 bg-white hover:bg-amber-50/30 transition-all shadow-sm hover:shadow-md flex items-center justify-between cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3.5 sm:gap-4">
+                <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors shrink-0">
+                  <ShoppingBag className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900 text-sm sm:text-base">Dibungkus</div>
+                  <div className="text-xs text-slate-500">Pesanan dibawa pulang / Takeaway</div>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-amber-600 group-hover:translate-x-1 transition-all shrink-0" />
+            </button>
+
+            <button
+              onClick={() => setOrderType('grabfood')}
+              className="group p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 hover:border-emerald-600 bg-emerald-50/30 hover:bg-emerald-50 transition-all shadow-sm hover:shadow-md flex items-center justify-between cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3.5 sm:gap-4">
+                <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-colors shrink-0">
+                  <Smartphone className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900 text-sm sm:text-base">
+                    Pesanan Online Aplikasi
+                  </div>
+                  <div className="text-xs text-emerald-700 font-medium">
+                    (grab, gojek, atau shopee)
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-emerald-600 group-hover:translate-x-1 transition-all shrink-0" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col md:flex-row h-full bg-slate-50">
       {/* Left side - Menu */}
       <div className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 md:mb-6">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Menu Pesanan</h1>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Menu Pesanan</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tipe saat ini: <strong className="text-slate-800">{orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong>
+            </p>
+          </div>
           <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-x-auto shrink-0">
             <button
               onClick={() => handleOrderTypeChange('dine-in')}
@@ -199,11 +276,11 @@ export function PosView() {
               onClick={() => handleOrderTypeChange('grabfood')}
               className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                 orderType === 'grabfood' 
-                  ? 'bg-slate-900 text-white shadow-sm' 
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                  ? 'bg-emerald-700 text-white shadow-sm' 
+                  : 'text-emerald-700 hover:bg-emerald-50'
               }`}
             >
-              GrabFood
+              Pesanan Online Aplikasi (grab, gojek, atau shopee)
             </button>
           </div>
         </div>
@@ -615,7 +692,7 @@ export function PosView() {
                 </div>
                 <div className="flex justify-between">
                   <span>Tipe:</span>
-                  <span className="font-bold text-slate-900">{completedTx.orderType === 'grabfood' ? 'GrabFood' : completedTx.orderType === 'takeaway' ? 'Dibungkus' : 'Dine-In'}</span>
+                  <span className="font-bold text-slate-900">{completedTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : completedTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
@@ -673,10 +750,13 @@ export function PosView() {
             
             <div className="p-4 bg-white flex gap-3">
               <button
-                onClick={() => setShowSuccess(false)}
+                onClick={() => {
+                  setShowSuccess(false);
+                  setOrderType(null);
+                }}
                 className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
               >
-                Tutup
+                Tutup (Pesanan Baru)
               </button>
               <button
                 onClick={() => { printKitchenReceipt(completedTx).catch(() => {}); }}

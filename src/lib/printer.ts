@@ -140,7 +140,7 @@ export function printReceiptBrowser(transaction: Transaction) {
         <div class="divider"></div>
 
         <div class="row"><span>Order:</span><strong>${transaction.orderNumber || '-'}</strong></div>
-        <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'GrabFood' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
+        <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
         <div class="row"><span>Nama :</span><strong>${transaction.customerName || '-'}</strong></div>
         <div class="row"><span>Waktu:</span><span>${new Date().toLocaleString('id-ID')}</span></div>
 
@@ -187,6 +187,12 @@ export function printReceiptBrowser(transaction: Transaction) {
   `;
   printHtmlDoc(html);
 }
+
+const getOrderTypeLabel = (type?: string) => {
+  if (type === 'grabfood') return 'Pesanan Online Aplikasi (Grab/Gojek/Shopee)';
+  if (type === 'takeaway') return 'Dibungkus';
+  return 'Makan di Tempat';
+};
 
 export async function printReceipt(transaction: Transaction) {
   if (!('bluetooth' in navigator)) {
@@ -236,7 +242,7 @@ export async function printReceipt(transaction: Transaction) {
     append(alignLeft);
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
-    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'GrabFood' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
+    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
     append(encoder.encode(`Nama : ${transaction.customerName || '-'}\n`));
     append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
     append(encoder.encode('--------------------------------\n'));
@@ -336,7 +342,7 @@ export function printKitchenReceiptBrowser(transaction: Transaction) {
         <div class="divider"></div>
 
         <div class="row"><span>Order:</span><strong>${transaction.orderNumber || '-'}</strong></div>
-        <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'GrabFood' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
+        <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
         <div class="row"><span>Nama :</span><strong>${transaction.customerName || '-'}</strong></div>
         <div class="row"><span>Waktu:</span><span>${new Date().toLocaleString('id-ID')}</span></div>
 
@@ -414,7 +420,7 @@ export async function printKitchenReceipt(transaction: Transaction) {
     append(alignLeft);
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
-    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'GrabFood' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
+    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
     append(encoder.encode(`Nama : ${transaction.customerName || '-'}\n`));
     append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
     append(encoder.encode('--------------------------------\n'));

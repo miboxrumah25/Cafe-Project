@@ -58,5 +58,5 @@ export interface Transaction {
   inputDate?: Timestamp;
   customerName?: string;
   orderNumber?: string;
-  orderType?: 'dine-in' | 'takeaway' | 'grabfood';
+  orderType?: 'dine-in' | 'takeaway' | 'grabfood'; // 'grabfood' represents Pesanan Online Aplikasi (grab, gojek, atau shopee)
 }
