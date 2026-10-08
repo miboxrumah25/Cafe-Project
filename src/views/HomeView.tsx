@@ -4,7 +4,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, CatalogItem } from '../types';
 import { FEATURE_FLAGS } from '../config/features';
 import { formatIDR } from '../lib/format';
-import { TrendingUp, TrendingDown, DollarSign, Package, ShoppingBag, Coffee, Wallet, User, Coins } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Package, ShoppingBag, Coffee, Wallet, User, Coins, ClipboardList } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { startOfDay, endOfDay, format, startOfWeek, endOfWeek } from 'date-fns';
 
@@ -123,9 +123,20 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
 
   return (
     <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto space-y-6 md:space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Dashboard</h1>
-        <p className="text-slate-500 mt-1 text-sm sm:text-base">Ringkasan aktivitas dan performa kafe Anda hari ini.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Dashboard</h1>
+          <p className="text-slate-500 mt-1 text-sm sm:text-base">Ringkasan aktivitas dan performa kafe Anda hari ini.</p>
+        </div>
+        {setTab && (
+          <button
+            onClick={() => setTab('logs')}
+            className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-colors active:scale-[0.98]"
+          >
+            <ClipboardList className="w-4 h-4 text-rose-600" />
+            <span>Log Aktivitas Sistem</span>
+          </button>
+        )}
       </div>
 
       {/* Stats Widgets */}

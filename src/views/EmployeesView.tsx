@@ -4,6 +4,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Employee } from '../types';
 import { Users, Plus, Edit2, Trash2, X, Check, Image as ImageIcon, Phone, DollarSign, ShoppingCart, KeyRound, Lock, Eye, EyeOff } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
+import { logActivity } from '../lib/logger';
 
 export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -113,10 +114,22 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
 
       if (editingId) {
         await updateDoc(doc(db, 'employees', editingId), payload);
+        logActivity({
+          action: 'EMPLOYEE_UPDATE',
+          category: 'karyawan',
+          description: `Memperbarui data karyawan: "${name}" (Posisi: ${role}${hasKasirAccess ? ', Akses Kasir Aktif' : ''})`,
+          details: { name, role, hasKasirAccess, username: hasKasirAccess ? username : null }
+        });
       } else {
         await addDoc(collection(db, 'employees'), {
           ...payload,
           createdAt: serverTimestamp(),
+        });
+        logActivity({
+          action: 'EMPLOYEE_CREATE',
+          category: 'karyawan',
+          description: `Menambahkan karyawan baru: "${name}" (Posisi: ${role}${hasKasirAccess ? `, Username: ${username}` : ''})`,
+          details: { name, role, hasKasirAccess, username: hasKasirAccess ? username : null }
         });
       }
       resetForm();
@@ -141,9 +154,16 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
   };
 
   const handleDelete = async (id: string) => {
+    const targetEmp = employees.find(e => e.id === id);
     if (!window.confirm('Apakah Anda yakin ingin menghapus karyawan ini? Akun kasir yang terhubung juga akan dihapus.')) return;
     try {
       await deleteDoc(doc(db, 'employees', id));
+      logActivity({
+        action: 'EMPLOYEE_DELETE',
+        category: 'karyawan',
+        description: `Menghapus karyawan: "${targetEmp?.name || id}" (Posisi: ${targetEmp?.role || '-'})`,
+        details: { name: targetEmp?.name, role: targetEmp?.role }
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'employees');
     }

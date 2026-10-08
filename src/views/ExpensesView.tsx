@@ -5,6 +5,7 @@ import { Receipt, Check, Search, Calendar, Filter } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatIDR, parseIDR } from '../lib/format';
 import { Transaction } from '../types';
+import { logActivity } from '../lib/logger';
 
 export function ExpensesView() {
   const [name, setName] = useState('');
@@ -72,6 +73,14 @@ export function ExpensesView() {
       setCategory('Bahan Baku');
       setInputDate(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
       setSuccess(true);
+
+      logActivity({
+        action: 'EXPENSE_CREATE',
+        category: 'pengeluaran',
+        description: `Mencatat belanja ${category}: "${name}" senilai Rp. ${formatIDR(parsedAmount)}${notes ? ` (${notes})` : ''}`,
+        details: { name, category, amount: parsedAmount, notes }
+      });
+
       setTimeout(() => setSuccess(false), 3000);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'transactions');

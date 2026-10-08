@@ -4,13 +4,15 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem } from '../types';
 import { format } from 'date-fns';
 import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp } from 'lucide-react';
-import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
+import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
 import { formatIDR } from '../lib/format';
+import { logActivity } from '../lib/logger';
 
 export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [logoPrintActive, setLogoPrintActive] = useState<boolean>(() => isPrintLogoEnabled());
   const [searchTerm, setSearchTerm] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'cash' | 'qris'>('all');
   const [printingId, setPrintingId] = useState<string | null>(null);
@@ -64,6 +66,12 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     setPrintingId(tx.id);
     try {
       await printReceipt(tx);
+      logActivity({
+        action: 'TRANSACTION_PRINT',
+        category: 'transaksi',
+        description: `Mencetak ulang struk kasir untuk order ${tx.orderNumber || tx.id}`,
+        details: { orderNumber: tx.orderNumber, totalAmount: tx.totalAmount }
+      });
     } catch {
       // Handled cleanly
     } finally {
@@ -133,6 +141,19 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         cashPaid: cashPaid ?? null,
         changeAmount: changeAmount ?? null
       });
+
+      logActivity({
+        action: 'TRANSACTION_EDIT',
+        category: 'transaksi',
+        description: `Mengubah transaksi ${editingTx.orderNumber || editingTx.id} (Total: Rp. ${formatIDR(editingTx.totalAmount)} -> Rp. ${formatIDR(totalAmount)}, Metode: ${editPaymentMethod.toUpperCase()})`,
+        details: {
+          orderNumber: editingTx.orderNumber,
+          oldTotal: editingTx.totalAmount,
+          newTotal: totalAmount,
+          paymentMethod: editPaymentMethod
+        }
+      });
+
       setEditingTx(null);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'transactions');
@@ -142,9 +163,20 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const deleteTx = async (txId: string) => {
+    const targetTx = transactions.find(t => t.id === txId);
     if (window.confirm('Apakah Anda yakin ingin menghapus transaksi ini secara permanen?')) {
       try {
         await deleteDoc(doc(db, 'transactions', txId));
+        logActivity({
+          action: 'TRANSACTION_DELETE',
+          category: 'transaksi',
+          description: `Menghapus transaksi ${targetTx?.orderNumber || txId} senilai Rp. ${formatIDR(targetTx?.totalAmount || 0)} a.n. ${targetTx?.customerName || 'Pelanggan'}`,
+          details: {
+            orderNumber: targetTx?.orderNumber,
+            totalAmount: targetTx?.totalAmount,
+            customerName: targetTx?.customerName
+          }
+        });
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, 'transactions');
       }
@@ -394,44 +426,50 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                   </div>
                 </div>
                 
-                <div className="flex items-center justify-between md:justify-end gap-2 md:gap-4 border-t md:border-t-0 pt-4 md:pt-0 border-slate-100">
-                  <div className="text-right mr-2 md:mr-4">
-                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+                  <div className="flex items-center justify-between sm:block text-left sm:text-right mr-0 sm:mr-4">
+                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                       {t.paymentMethod === 'qris' ? 'VIA QRIS' : 'VIA TUNAI'}
                     </div>
-                    <div className="text-xl font-black text-emerald-600">
+                    <div className="text-lg sm:text-xl font-black text-emerald-600">
                       Rp. {formatIDR(t.totalAmount)}
                     </div>
                   </div>
-                  <button
-                    onClick={() => setViewingTx(t)}
-                    className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium transition-colors"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span className="hidden lg:inline">Lihat</span>
-                  </button>
-                  <button
-                    onClick={() => startEditing(t)}
-                    className="flex items-center gap-2 bg-amber-100 hover:bg-amber-200 text-amber-700 px-4 py-2 rounded-xl font-medium transition-colors"
-                  >
-                    <Edit className="w-4 h-4" />
-                    <span className="hidden lg:inline">Edit</span>
-                  </button>
-                  <button
-                    onClick={() => deleteTx(t.id!)}
-                    className="flex items-center gap-2 bg-rose-100 hover:bg-rose-200 text-rose-700 px-4 py-2 rounded-xl font-medium transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span className="hidden lg:inline">Hapus</span>
-                  </button>
-                  <button
-                    onClick={() => handlePrint(t)}
-                    disabled={printingId === t.id}
-                    className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-4 py-2 rounded-xl font-medium transition-colors"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span className="hidden lg:inline">{printingId === t.id ? 'Mencetak...' : 'Cetak'}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 sm:gap-2 self-end sm:self-auto flex-wrap sm:flex-nowrap">
+                    <button
+                      onClick={() => setViewingTx(t)}
+                      className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                      title="Lihat Struk"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span className="hidden sm:inline">Lihat</span>
+                    </button>
+                    <button
+                      onClick={() => startEditing(t)}
+                      className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                      title="Edit Pesanan"
+                    >
+                      <Edit className="w-4 h-4" />
+                      <span className="hidden sm:inline">Edit</span>
+                    </button>
+                    <button
+                      onClick={() => deleteTx(t.id!)}
+                      className="flex items-center gap-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                      title="Hapus Transaksi"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span className="hidden sm:inline">Hapus</span>
+                    </button>
+                    <button
+                      onClick={() => handlePrint(t)}
+                      disabled={printingId === t.id}
+                      className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-colors shadow-sm active:scale-95"
+                      title="Cetak Struk"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span className="hidden sm:inline">{printingId === t.id ? 'Mencetak...' : 'Cetak'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -453,12 +491,10 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             
             <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
               <div className="text-center mb-4">
-                <div className="w-16 h-16 rounded-full bg-white mx-auto mb-2 overflow-hidden border border-orange-200 shadow-sm flex items-center justify-center">
-                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-cover" />
+                <div className="w-24 h-24 rounded-2xl bg-white mx-auto mb-2 overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center p-1">
+                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-contain" />
                 </div>
-                <h4 className="font-bold text-slate-900 text-base">KEDAI CLE AND GEMA</h4>
-                <p className="text-xs text-slate-500">Masakan Penuh Cinta</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">{getCafeAddress()}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{getCafeAddress()}</p>
               </div>
               
               <div className="text-sm text-slate-600 space-y-1 mb-4">
@@ -528,27 +564,56 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               </div>
             </div>
             
-            <div className="p-4 bg-white flex gap-2 sm:gap-3">
+            <div className="p-4 bg-white flex flex-col gap-2.5">
+              <div className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={logoPrintActive}
+                    onChange={(e) => {
+                      setLogoPrintActive(e.target.checked);
+                      setPrintLogoEnabled(e.target.checked);
+                    }}
+                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
+                  />
+                  <span className="font-semibold text-slate-700">Cetak Logo pada Struk</span>
+                </label>
+                <span className="text-[11px] text-slate-400 font-medium">Thermal & Browser</span>
+              </div>
+
+              <div className="flex gap-2 sm:gap-3">
+                <button
+                  onClick={() => setViewingTx(null)}
+                  className="flex-1 py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+                >
+                  Tutup
+                </button>
+                <button
+                  onClick={() => setViewingKitchenTx(viewingTx)}
+                  className="flex-1 py-3 px-2 rounded-xl font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
+                >
+                  <Eye className="w-4 h-4 text-amber-600" />
+                  <span>Struk Dapur</span>
+                </button>
+                <button
+                  onClick={() => handlePrint(viewingTx)}
+                  disabled={printingId === viewingTx.id}
+                  className="flex-1 py-3 px-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm shadow-md shadow-emerald-600/20"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Cetak Kasir</span>
+                </button>
+              </div>
+
               <button
-                onClick={() => setViewingTx(null)}
-                className="flex-1 py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+                type="button"
+                onClick={() => {
+                  printReceiptBrowser(viewingTx);
+                }}
+                className="w-full py-2 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
               >
-                Tutup
-              </button>
-              <button
-                onClick={() => setViewingKitchenTx(viewingTx)}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
-              >
-                <Eye className="w-4 h-4 text-amber-600" />
-                <span>Struk Dapur</span>
-              </button>
-              <button
-                onClick={() => handlePrint(viewingTx)}
-                disabled={printingId === viewingTx.id}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Cetak Kasir</span>
+                <Printer className="w-3.5 h-3.5" />
+                Cetak Browser / USB
               </button>
             </div>
           </div>

@@ -1,5 +1,8 @@
 import { Transaction } from '../types';
 import { formatIDR } from './format';
+import { getLogoData, isPrintLogoEnabled, setPrintLogoEnabled } from './logo-printer';
+
+export { isPrintLogoEnabled, setPrintLogoEnabled, getLogoData };
 
 export const CAFE_INFO = {
   name: 'KEDAI CLE AND GEMA',
@@ -61,14 +64,45 @@ function printHtmlDoc(html: string) {
       doc.write(html);
       doc.close();
 
-      setTimeout(() => {
+      const triggerPrint = () => {
         try {
           iframe.contentWindow?.focus();
           iframe.contentWindow?.print();
         } catch {
           window.print();
         }
-      }, 350);
+      };
+
+      // Ensure images are fully loaded before calling print
+      const imgs = doc.querySelectorAll('img');
+      if (imgs.length > 0) {
+        let pending = 0;
+        const total = imgs.length;
+        const onDone = () => {
+          pending++;
+          if (pending >= total) {
+            setTimeout(triggerPrint, 100);
+          }
+        };
+
+        let hasPending = false;
+        imgs.forEach((img) => {
+          if (!img.complete) {
+            hasPending = true;
+            img.onload = onDone;
+            img.onerror = onDone;
+          }
+        });
+
+        if (!hasPending) {
+          setTimeout(triggerPrint, 100);
+        } else {
+          // Fallback timer so print dialog always opens even if image loading stalls
+          setTimeout(triggerPrint, 1200);
+        }
+      } else {
+        setTimeout(triggerPrint, 200);
+      }
       return;
     }
   } catch (e) {
@@ -86,7 +120,7 @@ function printHtmlDoc(html: string) {
       } catch {
         window.print();
       }
-    }, 350);
+    }, 450);
   } else {
     window.print();
   }
@@ -108,7 +142,7 @@ export function isUserCancellation(error: any): boolean {
   );
 }
 
-export function printReceiptBrowser(transaction: Transaction) {
+export async function printReceiptBrowser(transaction: Transaction) {
   const items = transaction.items || [];
   const itemsHtml = items.map(item => {
     const qty = item.qty || 1;
@@ -127,6 +161,36 @@ export function printReceiptBrowser(transaction: Transaction) {
       </div>
     `;
   }).join('');
+
+  const logoEnabled = isPrintLogoEnabled();
+  let logoHeaderHtml = '';
+
+  if (logoEnabled) {
+    let logoSrc = '/logo.jpeg';
+    try {
+      const logoData = await getLogoData();
+      if (logoData.dataUrl) {
+        logoSrc = logoData.dataUrl;
+      }
+    } catch {
+      logoSrc = '/logo.jpeg';
+    }
+
+    logoHeaderHtml = `
+      <div class="text-center" style="margin-bottom: 4px;">
+        <img src="${logoSrc}" alt="Logo Kedai Cle & Gema" class="logo" />
+        <div style="font-size: 11px; color: #000; line-height: 1.2; margin-top: 4px;">${getCafeAddress()}</div>
+      </div>
+    `;
+  } else {
+    logoHeaderHtml = `
+      <div class="text-center">
+        <h2 style="margin: 0; font-size: 16px; font-weight: bold; color: #000;">KEDAI CLE AND GEMA</h2>
+        <div style="font-size: 12px; margin-bottom: 2px; color: #000;">Masakan Penuh Cinta</div>
+        <div style="font-size: 11px; color: #000; line-height: 1.2;">${getCafeAddress()}</div>
+      </div>
+    `;
+  }
 
   const html = `
     <!DOCTYPE html>
@@ -149,19 +213,21 @@ export function printReceiptBrowser(transaction: Transaction) {
             width: 100%;
           }
           .text-center { text-align: center; }
-          .logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; margin-bottom: 4px; display: inline-block; }
+          .logo {
+            width: 135px;
+            max-width: 150px;
+            height: auto;
+            margin: 0 auto;
+            display: block;
+            object-fit: contain;
+          }
           .divider { border-top: 1px dashed #000; margin: 6px 0; }
           .double-divider { border-top: 2px dashed #000; margin: 8px 0; }
           .row { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 12px; color: #000; }
         </style>
       </head>
       <body>
-        <div class="text-center">
-          <img src="/logo.jpeg" alt="Logo" class="logo" onerror="this.style.display='none'" />
-          <h2 style="margin: 0; font-size: 16px; font-weight: bold; color: #000;">KEDAI CLE AND GEMA</h2>
-          <div style="font-size: 12px; margin-bottom: 2px; color: #000;">Masakan Penuh Cinta</div>
-          <div style="font-size: 11px; color: #000; line-height: 1.2;">${getCafeAddress()}</div>
-        </div>
+        ${logoHeaderHtml}
 
         <div class="divider"></div>
 
@@ -195,7 +261,12 @@ export function printReceiptBrowser(transaction: Transaction) {
           <span>KEMBALIAN:</span>
           <span>Rp. ${formatIDR(transaction.changeAmount !== undefined ? transaction.changeAmount : Math.max(0, (transaction.cashPaid ?? transaction.totalAmount) - transaction.totalAmount))}</span>
         </div>
-        ` : ''}
+        ` : `
+        <div class="row" style="font-size: 12px; font-weight: bold; margin-top: 2px;">
+          <span>STATUS:</span>
+          <span>LUNAS (QRIS)</span>
+        </div>
+        `}
 
         <div class="divider"></div>
 
@@ -252,14 +323,35 @@ export async function printReceipt(transaction: Transaction) {
     };
 
     append(initCmd);
-    append(alignCenter);
-    append(boldOn);
-    append(encoder.encode('================================\n'));
-    append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
-    append(boldOff);
-    append(encoder.encode('      Masakan Penuh Cinta       \n'));
-    append(encoder.encode(`${getCafeAddress()}\n`));
-    append(encoder.encode('================================\n\n'));
+
+    const logoEnabled = isPrintLogoEnabled();
+    let logoBytes: Uint8Array | null = null;
+    if (logoEnabled) {
+      try {
+        const logoData = await getLogoData();
+        logoBytes = logoData.escpos;
+      } catch (err) {
+        console.warn('Could not load logo bitmap for thermal print', err);
+      }
+    }
+
+    if (logoBytes && logoBytes.length > 0) {
+      append(alignCenter);
+      append(logoBytes);
+      append(encoder.encode('\n'));
+      append(alignCenter);
+      append(encoder.encode(`${getCafeAddress()}\n`));
+      append(encoder.encode('================================\n\n'));
+    } else {
+      append(alignCenter);
+      append(boldOn);
+      append(encoder.encode('================================\n'));
+      append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
+      append(boldOff);
+      append(encoder.encode('      Masakan Penuh Cinta       \n'));
+      append(encoder.encode(`${getCafeAddress()}\n`));
+      append(encoder.encode('================================\n\n'));
+    }
     append(alignLeft);
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
@@ -297,6 +389,10 @@ export async function printReceipt(transaction: Transaction) {
       append(encoder.encode(formatRow32('BAYAR', `Rp. ${formatIDR(cashPaidVal)}`) + '\n'));
       append(boldOn);
       append(encoder.encode(formatRow32('KEMBALI', `Rp. ${formatIDR(changeVal)}`) + '\n'));
+      append(boldOff);
+    } else {
+      append(boldOn);
+      append(encoder.encode(formatRow32('STATUS', 'LUNAS (QRIS)') + '\n'));
       append(boldOff);
     }
     append(encoder.encode('--------------------------------\n'));

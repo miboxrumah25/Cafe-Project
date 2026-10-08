@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AppUser } from '../types';
 import { getSelectableUsers, setActiveUser, initDefaultAdmins } from '../lib/auth';
+import { logActivity } from '../lib/logger';
 import { ShieldCheck, UserCheck, KeyRound, Eye, EyeOff, Coffee, ArrowLeft, LogIn, AlertCircle } from 'lucide-react';
 
 interface LoginScreenProps {
@@ -48,6 +49,20 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
     if (passwordInput === selectedUser.password) {
       setActiveUser(selectedUser);
+      logActivity({
+        action: 'LOGIN',
+        category: 'autentikasi',
+        description: `${selectedUser.name} (${selectedUser.role === 'admin' ? 'Admin' : 'Kasir'}) berhasil masuk ke sistem`,
+        customUser: {
+          name: selectedUser.name,
+          role: selectedUser.role,
+          username: selectedUser.username,
+        },
+        details: {
+          username: selectedUser.username,
+          role: selectedUser.role,
+        }
+      });
       onLoginSuccess(selectedUser);
     } else {
       setErrorMessage('Password salah! Silakan coba lagi.');
@@ -65,11 +80,11 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       <div className="w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden border border-white/20">
         {/* Header */}
         <div className="p-6 sm:p-8 bg-gradient-to-b from-rose-50 to-white border-b border-rose-100 text-center">
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white mx-auto mb-3 overflow-hidden border-2 border-orange-200 shadow-md flex items-center justify-center">
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white mx-auto mb-3 overflow-hidden border border-slate-200 shadow-md p-1 flex items-center justify-center">
             <img 
               src="/logo.jpeg" 
               alt="Logo Kedai Cle and Gema" 
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}

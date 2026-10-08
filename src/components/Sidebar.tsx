@@ -13,7 +13,8 @@ import {
   X,
   Users,
   ShieldCheck,
-  UserCheck
+  UserCheck,
+  ClipboardList
 } from 'lucide-react';
 import { AppUser } from '../types';
 
@@ -38,6 +39,7 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
     { id: 'catalog', label: 'Katalog Menu', icon: Package },
     { id: 'employees', label: 'Karyawan', icon: Users },
     { id: 'reports', label: 'Laporan', icon: BarChart3 },
+    { id: 'logs', label: 'Log Aktivitas', icon: ClipboardList },
   ];
 
   // Cashier only gets 'pos' (Kasir) menu
@@ -48,11 +50,11 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
   const SidebarContent = () => (
     <>
       <div className="p-6 flex flex-col items-center gap-3 border-b border-rose-700">
-        <div className="w-24 h-24 rounded-full bg-white flex items-center justify-center overflow-hidden mb-2 shadow-lg border-2 border-orange-100">
+        <div className="w-24 h-24 rounded-2xl bg-white flex items-center justify-center overflow-hidden mb-2 shadow-lg border border-white/30 p-1">
           <img 
             src="/logo.jpeg" 
             alt="Logo Kedai Cle and Gema" 
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain"
             onError={(e) => {
               e.currentTarget.style.display = 'none';
               e.currentTarget.parentElement?.classList.add('bg-orange-400', 'p-4');
@@ -124,11 +126,11 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
       {/* Mobile & Tablet Portrait Top Header */}
       <div className="lg:hidden flex items-center justify-between bg-rose-600 text-white px-4 py-3 z-20 shrink-0 shadow-md">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden border border-orange-200 shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center overflow-hidden border border-white/30 shrink-0 p-0.5">
             <img 
               src="/logo.jpeg" 
               alt="Logo Kedai Cle and Gema" 
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}

@@ -9,6 +9,7 @@ import { EmployeesView } from './views/EmployeesView';
 import { ReportsView } from './views/ReportsView';
 import { HistoryView } from './views/HistoryView';
 import { TransactionsView } from './views/TransactionsView';
+import { LogsView } from './views/LogsView';
 import { AppUser } from './types';
 import { getActiveUser, setActiveUser } from './lib/auth';
 
@@ -68,6 +69,7 @@ export default function App() {
             {currentTab === 'catalog' && <CatalogView isAdmin={isAdmin} />}
             {currentTab === 'employees' && <EmployeesView isAdmin={isAdmin} />}
             {currentTab === 'reports' && <ReportsView isAdmin={isAdmin} />}
+            {currentTab === 'logs' && <LogsView isAdmin={isAdmin} />}
           </>
         )}
       </main>

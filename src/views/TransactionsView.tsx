@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { formatIDR, parseIDR } from '../lib/format';
 import { Transaction } from '../types';
 import { FEATURE_FLAGS } from '../config/features';
+import { logActivity } from '../lib/logger';
 
 type TransType = 'capital_in' | 'capital_out' | 'salary';
 
@@ -117,7 +118,7 @@ export function TransactionsView() {
     }
 
     try {
-      await addDoc(collection(db, 'transactions'), {
+      const docRef = await addDoc(collection(db, 'transactions'), {
         type,
         category,
         customerName: personName.trim() || undefined,
@@ -132,6 +133,14 @@ export function TransactionsView() {
         }],
         createdAt: serverTimestamp(),
         inputDate: Timestamp.fromDate(selectedDate)
+      });
+
+      const transLabel = type === 'capital_in' ? 'Penambahan Modal' : type === 'capital_out' ? 'Penarikan Modal' : 'Pembayaran Gaji';
+      logActivity({
+        action: 'CAPITAL_TRANSACTION',
+        category: 'pengeluaran',
+        description: `Mencatat transaksi kas: ${transLabel} sebesar Rp. ${formatIDR(parsedAmount)}${personName ? ` a.n. ${personName}` : ''}${notes ? ` (${notes})` : ''}`,
+        details: { type, category, personName, amount: parsedAmount, notes }
       });
       
       setAmount('');
@@ -163,6 +172,14 @@ export function TransactionsView() {
           subtotal: updatedAmount
         }]
       });
+
+      logActivity({
+        action: 'TRANSACTION_EDIT',
+        category: 'pengeluaran',
+        description: `Mengubah transaksi kas ${editingTx.category || editingTx.type} (Nominal: Rp. ${formatIDR(editingTx.totalAmount)} -> Rp. ${formatIDR(updatedAmount)})`,
+        details: { id: editingTx.id, oldAmount: editingTx.totalAmount, newAmount: updatedAmount }
+      });
+
       setEditingTx(null);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'transactions');
@@ -173,8 +190,15 @@ export function TransactionsView() {
 
   const deleteTx = async () => {
     if (txToDelete) {
+      const target = allTransactions.find(t => t.id === txToDelete);
       try {
         await deleteDoc(doc(db, 'transactions', txToDelete));
+        logActivity({
+          action: 'TRANSACTION_DELETE',
+          category: 'pengeluaran',
+          description: `Menghapus transaksi kas: ${target?.category || target?.type || 'Kas'} senilai Rp. ${formatIDR(target?.totalAmount || 0)}${target?.customerName ? ` a.n. ${target.customerName}` : ''}`,
+          details: { id: txToDelete, amount: target?.totalAmount }
+        });
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, 'transactions');
       } finally {

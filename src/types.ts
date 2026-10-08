@@ -60,3 +60,33 @@ export interface Transaction {
   orderNumber?: string;
   orderType?: 'dine-in' | 'takeaway' | 'grabfood'; // 'grabfood' represents Pesanan Online Aplikasi (grab, gojek, atau shopee)
 }
+
+export type LogAction = 
+  | 'TRANSACTION_CREATE'
+  | 'TRANSACTION_EDIT'
+  | 'TRANSACTION_DELETE'
+  | 'TRANSACTION_PRINT'
+  | 'EXPENSE_CREATE'
+  | 'EXPENSE_DELETE'
+  | 'CAPITAL_TRANSACTION'
+  | 'CATALOG_CREATE'
+  | 'CATALOG_UPDATE'
+  | 'CATALOG_DELETE'
+  | 'LOGIN'
+  | 'EMPLOYEE_CREATE'
+  | 'EMPLOYEE_UPDATE'
+  | 'EMPLOYEE_DELETE';
+
+export type LogCategory = 'transaksi' | 'pengeluaran' | 'katalog' | 'karyawan' | 'autentikasi';
+
+export interface ActivityLog {
+  id: string;
+  action: LogAction;
+  category: LogCategory;
+  description: string;
+  userId?: string;
+  userName: string;
+  userRole: 'admin' | 'cashier';
+  details?: Record<string, any>;
+  createdAt: Timestamp;
+}

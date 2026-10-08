@@ -4,6 +4,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem } from '../types';
 import { Plus, Edit2, Trash2, X, Check } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
+import { logActivity } from '../lib/logger';
 
 export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -77,6 +78,14 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
           updatedAt: serverTimestamp(),
         });
       }
+
+      logActivity({
+        action: editingId ? 'CATALOG_UPDATE' : 'CATALOG_CREATE',
+        category: 'katalog',
+        description: `${editingId ? 'Memperbarui' : 'Menambahkan'} menu "${name}" kategori ${category} (Harga: Rp. ${formatIDR(parsedPrice)}${grabFoodPrice ? `, Grab/Gojek: Rp. ${formatIDR(parsedGrabFoodPrice)}` : ''})`,
+        details: { name, category, price: parsedPrice }
+      });
+
       resetForm();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'catalog');
@@ -94,9 +103,16 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const handleDelete = async (id: string) => {
+    const targetItem = items.find(i => i.id === id);
     if (!window.confirm('Hapus barang ini dari katalog?')) return;
     try {
       await deleteDoc(doc(db, 'catalog', id));
+      logActivity({
+        action: 'CATALOG_DELETE',
+        category: 'katalog',
+        description: `Menghapus menu "${targetItem?.name || id}" dari katalog`,
+        details: { name: targetItem?.name }
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `catalog/${id}`);
     }
