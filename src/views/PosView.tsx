@@ -122,10 +122,18 @@ export function PosView() {
 
     setProcessing(true);
     try {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayDocs = await getDocs(query(collection(db, 'transactions'), where('type', '==', 'sale'), where('createdAt', '>=', todayStart)));
-      const orderCount = todayDocs.size + 1;
+      let orderCount = 1;
+      try {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        // Single field range query does not require composite index
+        const todayDocs = await getDocs(query(collection(db, 'transactions'), where('createdAt', '>=', todayStart)));
+        orderCount = todayDocs.docs.filter(d => d.data().type === 'sale').length + 1;
+      } catch (err) {
+        console.warn('Fallback sequence for order number', err);
+        orderCount = Math.floor(Date.now() % 1000) + 1;
+      }
+
       const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${format(new Date(), 'ddMMyy')}`;
 
       const finalCashPaid = method === 'cash' ? (cashAmount !== undefined ? cashAmount : total) : undefined;
@@ -149,11 +157,13 @@ export function PosView() {
 
       const docRef = await addDoc(collection(db, 'transactions'), newTxData);
       
-      setCompletedTx({
+      const createdTx: Transaction = {
         id: docRef.id,
         ...newTxData,
-        createdAt: { toDate: () => new Date() } as any // mock timestamp for immediate UI
-      } as Transaction);
+        createdAt: { toDate: () => new Date() } as any
+      } as Transaction;
+
+      setCompletedTx(createdTx);
 
       setCart([]);
       setCustomerName('');
@@ -168,7 +178,7 @@ export function PosView() {
     }
   };
 
-  if (!orderType) {
+  if (!orderType && !showSuccess) {
     return (
       <div className="flex-1 h-full bg-gradient-to-br from-slate-50 via-amber-50/20 to-slate-100 flex items-center justify-center p-4 overflow-y-auto">
         <div className="max-w-xl w-full bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-xl border border-slate-200/80 text-center animate-in fade-in zoom-in-95 duration-200">
@@ -748,30 +758,49 @@ export function PosView() {
               </div>
             </div>
             
-            <div className="p-4 bg-white flex gap-3">
-              <button
-                onClick={() => {
-                  setShowSuccess(false);
-                  setOrderType(null);
-                }}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-              >
-                Tutup (Pesanan Baru)
-              </button>
-              <button
-                onClick={() => { printKitchenReceipt(completedTx).catch(() => {}); }}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
-              >
-                <Printer className="w-5 h-5" />
-                <span className="hidden sm:inline">Struk</span> Dapur
-              </button>
-              <button
-                onClick={() => { printReceipt(completedTx).catch(() => {}); }}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
-              >
-                <Printer className="w-5 h-5" />
-                <span className="hidden sm:inline">Struk</span> Kasir
-              </button>
+            <div className="p-4 bg-white flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { printKitchenReceipt(completedTx).catch(() => {}); }}
+                  className="py-3 px-3 rounded-xl font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
+                >
+                  <Printer className="w-4 h-4 text-slate-600" />
+                  Struk Dapur
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { printReceipt(completedTx).catch(() => {}); }}
+                  className="py-3 px-3 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
+                >
+                  <Printer className="w-4 h-4 text-white" />
+                  Struk Kasir
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    printReceiptBrowser(completedTx);
+                  }}
+                  className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Cetak Browser / USB
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSuccess(false);
+                    setCompletedTx(null);
+                    setOrderType(null);
+                  }}
+                  className="flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors text-center"
+                >
+                  Pesanan Baru
+                </button>
+              </div>
             </div>
           </div>
         </div>

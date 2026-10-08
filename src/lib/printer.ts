@@ -29,6 +29,14 @@ export function setCafeAddress(newAddr: string): void {
   }
 }
 
+function formatRow32(left: string, right: string, width = 32): string {
+  const spaces = width - left.length - right.length;
+  if (spaces > 0) {
+    return left + ' '.repeat(spaces) + right;
+  }
+  return left + '\n' + right.padStart(width);
+}
+
 function printHtmlDoc(html: string) {
   try {
     let iframe = document.getElementById('receipt-print-frame') as HTMLIFrameElement;
@@ -38,12 +46,13 @@ function printHtmlDoc(html: string) {
     iframe = document.createElement('iframe');
     iframe.id = 'receipt-print-frame';
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '-9999px';
+    iframe.style.width = '320px';
+    iframe.style.height = '600px';
     iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
     const doc = iframe.contentWindow?.document || iframe.contentDocument;
@@ -59,17 +68,25 @@ function printHtmlDoc(html: string) {
         } catch {
           window.print();
         }
-      }, 300);
+      }, 350);
       return;
     }
-  } catch {
-    // Fallback if iframe fails
+  } catch (e) {
+    console.error('Iframe print error', e);
   }
 
   const printWindow = window.open('', '_blank', 'width=380,height=600');
   if (printWindow) {
     printWindow.document.write(html);
     printWindow.document.close();
+    setTimeout(() => {
+      try {
+        printWindow.focus();
+        printWindow.print();
+      } catch {
+        window.print();
+      }
+    }, 350);
   } else {
     window.print();
   }
@@ -92,49 +109,58 @@ export function isUserCancellation(error: any): boolean {
 }
 
 export function printReceiptBrowser(transaction: Transaction) {
-  const itemsHtml = transaction.items.map(item => `
-    <tr>
-      <td style="padding: 4px 0; font-size: 13px;">
-        <strong>${item.name}</strong>
-        ${item.notes ? `<div style="font-size: 11px; color: #666; font-style: italic;">Catatan: ${item.notes}</div>` : ''}
-        <div style="font-size: 12px; color: #555;">${item.qty}x @ Rp. ${formatIDR(item.price)}</div>
-      </td>
-      <td style="text-align: right; vertical-align: top; padding: 4px 0; font-weight: bold; font-size: 13px;">
-        Rp. ${formatIDR(item.subtotal)}
-      </td>
-    </tr>
-  `).join('');
+  const items = transaction.items || [];
+  const itemsHtml = items.map(item => {
+    const qty = item.qty || 1;
+    const price = item.price || 0;
+    const subtotal = item.subtotal || (qty * price);
+    return `
+      <div style="margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px dotted #888;">
+        <div style="font-size: 13px; font-weight: bold; color: #000; word-break: break-word; line-height: 1.3;">
+          ${item.name}
+        </div>
+        ${item.notes ? `<div style="font-size: 11px; color: #000; font-style: italic; margin-top: 1px;">*Catatan: ${item.notes}</div>` : ''}
+        <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; color: #000; margin-top: 2px;">
+          <span>${qty}x @ Rp. ${formatIDR(price)}</span>
+          <span>Rp. ${formatIDR(subtotal)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
 
   const html = `
     <!DOCTYPE html>
     <html>
       <head>
+        <meta charset="utf-8" />
         <title>Nota - ${transaction.orderNumber || 'Kedai Cle and Gema'}</title>
         <style>
-          @page { size: 58mm auto; margin: 4mm; }
+          @page { size: 58mm auto; margin: 3mm 2mm; }
+          * { box-sizing: border-box; }
           body {
-            font-family: 'Courier New', Courier, monospace, system-ui;
+            font-family: 'Courier New', Courier, monospace, system-ui, sans-serif;
             font-size: 12px;
+            line-height: 1.3;
             color: #000;
+            background: #fff;
             margin: 0;
-            padding: 8px;
+            padding: 4px 6px;
             max-width: 320px;
-            margin: 0 auto;
+            width: 100%;
           }
           .text-center { text-align: center; }
-          .logo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; margin-bottom: 6px; }
-          .divider { border-top: 1px dashed #000; margin: 8px 0; }
-          .double-divider { border-top: 2px dashed #000; margin: 10px 0; }
-          .row { display: flex; justify-content: space-between; margin-bottom: 3px; }
-          table { width: 100%; border-collapse: collapse; }
+          .logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; margin-bottom: 4px; display: inline-block; }
+          .divider { border-top: 1px dashed #000; margin: 6px 0; }
+          .double-divider { border-top: 2px dashed #000; margin: 8px 0; }
+          .row { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 12px; color: #000; }
         </style>
       </head>
       <body>
         <div class="text-center">
           <img src="/logo.jpeg" alt="Logo" class="logo" onerror="this.style.display='none'" />
-          <h2 style="margin: 0; font-size: 16px;">KEDAI CLE AND GEMA</h2>
-          <div style="font-size: 12px; margin-bottom: 3px;">Masakan Penuh Cinta</div>
-          <div style="font-size: 11px; color: #444;">${getCafeAddress()}</div>
+          <h2 style="margin: 0; font-size: 16px; font-weight: bold; color: #000;">KEDAI CLE AND GEMA</h2>
+          <div style="font-size: 12px; margin-bottom: 2px; color: #000;">Masakan Penuh Cinta</div>
+          <div style="font-size: 11px; color: #000; line-height: 1.2;">${getCafeAddress()}</div>
         </div>
 
         <div class="divider"></div>
@@ -146,9 +172,9 @@ export function printReceiptBrowser(transaction: Transaction) {
 
         <div class="divider"></div>
 
-        <table>
-          ${itemsHtml}
-        </table>
+        <div style="margin: 6px 0;">
+          ${itemsHtml || '<div style="font-size: 12px; color: #000;">- Tidak ada item -</div>'}
+        </div>
 
         <div class="double-divider"></div>
 
@@ -171,17 +197,12 @@ export function printReceiptBrowser(transaction: Transaction) {
         </div>
         ` : ''}
 
-        <div class="text-center" style="margin-top: 10px; font-size: 12px;">
+        <div class="divider"></div>
+
+        <div class="text-center" style="margin-top: 8px; font-size: 12px; color: #000;">
           <div>Terima Kasih Atas Kunjungannya!</div>
           <div style="font-weight: bold; margin-top: 2px;">Datang Lagi Ya! :)</div>
         </div>
-
-        <script>
-          window.onload = function() {
-            window.print();
-            setTimeout(function() { window.close(); }, 500);
-          };
-        </script>
       </body>
     </html>
   `;
@@ -189,7 +210,7 @@ export function printReceiptBrowser(transaction: Transaction) {
 }
 
 const getOrderTypeLabel = (type?: string) => {
-  if (type === 'grabfood') return 'Pesanan Online Aplikasi (Grab/Gojek/Shopee)';
+  if (type === 'grabfood') return 'Pesanan Online Aplikasi (grab, gojek, atau shopee)';
   if (type === 'takeaway') return 'Dibungkus';
   return 'Makan di Tempat';
 };
@@ -215,8 +236,8 @@ export async function printReceipt(transaction: Transaction) {
 
     const encoder = new TextEncoder();
     
-    // Simple ESC/POS implementation for basic text
-    const initCmd = new Uint8Array([0x1b, 0x40]); // Initialize
+    // ESC/POS initialization
+    const initCmd = new Uint8Array([0x1b, 0x40]);
     const alignCenter = new Uint8Array([0x1b, 0x61, 0x01]);
     const alignLeft = new Uint8Array([0x1b, 0x61, 0x00]);
     const boldOn = new Uint8Array([0x1b, 0x45, 0x01]);
@@ -242,34 +263,40 @@ export async function printReceipt(transaction: Transaction) {
     append(alignLeft);
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
-    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
+    append(encoder.encode(`Tipe : ${getOrderTypeLabel(transaction.orderType)}\n`));
     append(encoder.encode(`Nama : ${transaction.customerName || '-'}\n`));
     append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
     append(encoder.encode('--------------------------------\n'));
     
-    transaction.items.forEach(item => {
+    const items = transaction.items || [];
+    items.forEach(item => {
+      const qty = item.qty || 1;
+      const price = item.price || 0;
+      const subtotal = item.subtotal || (qty * price);
+
+      append(boldOn);
       append(encoder.encode(`${item.name}\n`));
+      append(boldOff);
       if (item.notes) {
-        append(encoder.encode(`  Catatan: ${item.notes}\n`));
+        append(encoder.encode(`  *Catatan: ${item.notes}\n`));
       }
-      const qtyStr = `${item.qty}x`;
-      const priceStr = `Rp. ${formatIDR(item.price)}`;
-      const subTotalStr = `Rp. ${formatIDR(item.subtotal)}`;
-      append(encoder.encode(`${qtyStr.padEnd(4)} ${priceStr.padEnd(12)} ${subTotalStr.padStart(14)}\n`));
+      const left = `  ${qty}x @ Rp. ${formatIDR(price)}`;
+      const right = `Rp. ${formatIDR(subtotal)}`;
+      append(encoder.encode(formatRow32(left, right) + '\n'));
     });
     
     append(encoder.encode('--------------------------------\n'));
     append(boldOn);
-    append(encoder.encode(`TOTAL : Rp. ${formatIDR(transaction.totalAmount).padStart(21)}\n`));
+    append(encoder.encode(formatRow32('TOTAL', `Rp. ${formatIDR(transaction.totalAmount)}`) + '\n'));
     append(boldOff);
     const methodStr = transaction.paymentMethod === 'cash' ? 'TUNAI' : transaction.paymentMethod.toUpperCase();
-    append(encoder.encode(`METODE: ${methodStr.padStart(24)}\n`));
+    append(encoder.encode(formatRow32('METODE', methodStr) + '\n'));
     if (transaction.paymentMethod === 'cash') {
       const cashPaidVal = transaction.cashPaid !== undefined ? transaction.cashPaid : transaction.totalAmount;
       const changeVal = transaction.changeAmount !== undefined ? transaction.changeAmount : Math.max(0, cashPaidVal - transaction.totalAmount);
-      append(encoder.encode(`BAYAR : Rp. ${formatIDR(cashPaidVal).padStart(21)}\n`));
+      append(encoder.encode(formatRow32('BAYAR', `Rp. ${formatIDR(cashPaidVal)}`) + '\n'));
       append(boldOn);
-      append(encoder.encode(`KEMBALI: Rp. ${formatIDR(changeVal).padStart(20)}\n`));
+      append(encoder.encode(formatRow32('KEMBALI', `Rp. ${formatIDR(changeVal)}`) + '\n'));
       append(boldOff);
     }
     append(encoder.encode('--------------------------------\n'));
@@ -280,19 +307,26 @@ export async function printReceipt(transaction: Transaction) {
     append(encoder.encode('Datang Lagi Ya!\n\n\n\n'));
     append(boldOff);
 
-    // Send in chunks of 512 bytes
-    const chunkSize = 512;
+    // Send in safe BLE chunks of 64 bytes with 35ms pacing delay to prevent buffer drop
+    const chunkSize = 64;
     for (let i = 0; i < printData.length; i += chunkSize) {
-      await characteristic.writeValue(printData.slice(i, i + chunkSize));
+      const chunk = printData.slice(i, i + chunkSize);
+      try {
+        if ('writeValueWithResponse' in characteristic) {
+          await characteristic.writeValueWithResponse(chunk);
+        } else {
+          await characteristic.writeValue(chunk);
+        }
+      } catch {
+        await characteristic.writeValue(chunk);
+      }
+      await new Promise(resolve => setTimeout(resolve, 35));
     }
     
     device.gatt.disconnect();
     return true;
   } catch (error: any) {
-    if (isUserCancellation(error)) {
-      return false;
-    }
-
+    console.warn('Bluetooth print failed or cancelled, falling back to browser print', error);
     try {
       printReceiptBrowser(transaction);
       return true;
@@ -442,18 +476,26 @@ export async function printKitchenReceipt(transaction: Transaction) {
     append(alignCenter);
     append(encoder.encode('\n\n\n'));
 
-    const chunkSize = 512;
+    // Send in safe BLE chunks of 64 bytes with 35ms pacing delay
+    const chunkSize = 64;
     for (let i = 0; i < printData.length; i += chunkSize) {
-      await characteristic.writeValue(printData.slice(i, i + chunkSize));
+      const chunk = printData.slice(i, i + chunkSize);
+      try {
+        if ('writeValueWithResponse' in characteristic) {
+          await characteristic.writeValueWithResponse(chunk);
+        } else {
+          await characteristic.writeValue(chunk);
+        }
+      } catch {
+        await characteristic.writeValue(chunk);
+      }
+      await new Promise(resolve => setTimeout(resolve, 35));
     }
     
     device.gatt.disconnect();
     return true;
   } catch (error: any) {
-    if (isUserCancellation(error)) {
-      return false;
-    }
-
+    console.warn('Bluetooth kitchen print failed or cancelled, falling back to browser print', error);
     try {
       printKitchenReceiptBrowser(transaction);
       return true;
