@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp, Timestamp, query, where, onSnapshot, doc, updateDoc, deleteDoc, getDocs } from 'firebase/firestore';
+import React, { useState, useEffect, useMemo } from 'react';
+import { collection, addDoc, serverTimestamp, Timestamp, query, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { Wallet, Check, ArrowDownToLine, ArrowUpFromLine, Users, Search, Filter, Calendar, Edit, Trash2 } from 'lucide-react';
+import { Wallet, Check, ArrowDownToLine, ArrowUpFromLine, Users, Search, Filter, Calendar, Edit, Trash2, User, AlertTriangle, TrendingUp, TrendingDown, Coins } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatIDR, parseIDR } from '../lib/format';
 import { Transaction } from '../types';
+import { FEATURE_FLAGS } from '../config/features';
 
 type TransType = 'capital_in' | 'capital_out' | 'salary';
 
 export function TransactionsView() {
-  const [type, setType] = useState<TransType>('capital_in');
+  const [type, setType] = useState<TransType>(
+    FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT ? 'capital_in' : 'capital_out'
+  );
   const [amount, setAmount] = useState('');
+  const [personName, setPersonName] = useState('');
   const [notes, setNotes] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   
   const [inputDate, setInputDate] = useState(() => {
@@ -29,19 +33,21 @@ export function TransactionsView() {
 
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editAmount, setEditAmount] = useState('');
+  const [editPersonName, setEditPersonName] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [insufficientBalance, setInsufficientBalance] = useState<{show: boolean, currentSaldo: number}>({show: false, currentSaldo: 0});
   const [txToDelete, setTxToDelete] = useState<string | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, 'transactions'), where('type', 'in', ['capital_in', 'capital_out', 'salary']));
+    // Listen to all transactions for accurate, real-time cash balance
+    const q = query(collection(db, 'transactions'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetched: Transaction[] = [];
       snapshot.forEach(doc => {
         fetched.push({ id: doc.id, ...doc.data() } as Transaction);
       });
-      setTransactions(fetched);
+      setAllTransactions(fetched);
       setLoading(false);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'transactions');
@@ -49,38 +55,55 @@ export function TransactionsView() {
     return () => unsubscribe();
   }, []);
 
+  // Compute live laba / keuntungan
+  const { labaSaatIni, totalOmset, totalKeluar } = useMemo(() => {
+    let omset = 0;
+    let keluar = 0;
+    allTransactions.forEach(t => {
+      if (t.type === 'sale') omset += t.totalAmount;
+      if (FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT && t.type === 'capital_in') omset += t.totalAmount;
+      if (t.type === 'purchase' || t.type === 'capital_out' || t.type === 'salary') keluar += t.totalAmount;
+    });
+    return {
+      labaSaatIni: omset - keluar,
+      totalOmset: omset,
+      totalKeluar: keluar
+    };
+  }, [allTransactions]);
+
+  const transactions = useMemo(() => {
+    return allTransactions.filter(t => {
+      if (!FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT && t.type === 'capital_in') return false;
+      return ['capital_in', 'capital_out', 'salary'].includes(t.type);
+    });
+  }, [allTransactions]);
+
+  const parsedAmount = parseFloat(parseIDR(amount)) || 0;
+  const isOverBalance = (type === 'capital_out' || type === 'salary') && parsedAmount > labaSaatIni;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount) return;
+    if (!amount || parsedAmount <= 0) return;
+
+    if (isOverBalance) {
+      setInsufficientBalance({ show: true, currentSaldo: labaSaatIni });
+      return;
+    }
+
     setConfirmSubmit(true);
   };
 
   const confirmAndSubmit = async () => {
     setConfirmSubmit(false);
     setProcessing(true);
-    const parsedAmount = parseFloat(parseIDR(amount));
     const selectedDate = new Date(inputDate);
 
     if (type === 'capital_out' || type === 'salary') {
-        try {
-            const querySnapshot = await getDocs(collection(db, 'transactions'));
-            let totalSaldo = 0;
-            querySnapshot.forEach(doc => {
-                const data = doc.data() as Transaction;
-                if (data.type === 'sale' || data.type === 'capital_in') totalSaldo += data.totalAmount;
-                if (data.type === 'purchase' || data.type === 'capital_out' || data.type === 'salary') totalSaldo -= data.totalAmount;
-            });
-
-            if (totalSaldo < parsedAmount) {
-                setProcessing(false);
-                setInsufficientBalance({show: true, currentSaldo: totalSaldo});
-                return;
-            }
-        } catch (error) {
-            handleFirestoreError(error, OperationType.LIST, 'transactions');
-            setProcessing(false);
-            return;
-        }
+      if (labaSaatIni < parsedAmount) {
+        setProcessing(false);
+        setInsufficientBalance({ show: true, currentSaldo: labaSaatIni });
+        return;
+      }
     }
 
     let category: 'Modal' | 'Penarikan' | 'Gaji' = 'Modal';
@@ -97,6 +120,7 @@ export function TransactionsView() {
       await addDoc(collection(db, 'transactions'), {
         type,
         category,
+        customerName: personName.trim() || undefined,
         notes,
         totalAmount: parsedAmount,
         paymentMethod: 'cash',
@@ -111,8 +135,9 @@ export function TransactionsView() {
       });
       
       setAmount('');
+      setPersonName('');
       setNotes('');
-      setType('capital_in');
+      setType(FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT ? 'capital_in' : 'capital_out');
       setInputDate(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -127,14 +152,15 @@ export function TransactionsView() {
     if (!editingTx) return;
     setSavingEdit(true);
     try {
-      const parsedAmount = parseFloat(parseIDR(editAmount));
+      const updatedAmount = parseFloat(parseIDR(editAmount));
       await updateDoc(doc(db, 'transactions', editingTx.id), {
+        customerName: editPersonName.trim() || undefined,
         notes: editNotes,
-        totalAmount: parsedAmount,
+        totalAmount: updatedAmount,
         items: [{
           ...editingTx.items[0],
-          price: parsedAmount,
-          subtotal: parsedAmount
+          price: updatedAmount,
+          subtotal: updatedAmount
         }]
       });
       setEditingTx(null);
@@ -163,6 +189,7 @@ export function TransactionsView() {
       return (
         t.items[0]?.name.toLowerCase().includes(s) ||
         t.category?.toLowerCase().includes(s) ||
+        (t.customerName?.toLowerCase().includes(s)) ||
         t.notes?.toLowerCase().includes(s)
       );
     })
@@ -179,15 +206,61 @@ export function TransactionsView() {
     });
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto h-full flex flex-col">
-      <div className="mb-6 md:mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto h-full flex flex-col space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 bg-slate-100 text-slate-700 rounded-2xl flex items-center justify-center shrink-0">
-            <Wallet className="w-6 h-6" />
+          <div className="w-12 h-12 bg-slate-900 text-white rounded-2xl flex items-center justify-center shrink-0 shadow-sm">
+            <Coins className="w-6 h-6 text-amber-400" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Transaksi Khusus</h1>
-            <p className="text-slate-500 mt-1 text-sm sm:text-base">Catat dan pantau penambahan modal, penarikan dana, dan gaji karyawan.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Transaksi & Laba Usaha</h1>
+            <p className="text-slate-500 mt-1 text-sm sm:text-base">Pantau laba/keuntungan kafe, tarik dana pemilik, dan bayar gaji karyawan.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Prominent Laba / Keuntungan Display */}
+      <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 text-white rounded-3xl p-5 sm:p-7 shadow-lg border border-slate-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 sm:gap-5">
+            <div className={`w-16 h-16 ${labaSaatIni >= 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border-rose-500/30'} border rounded-2xl flex items-center justify-center shrink-0 shadow-inner`}>
+              <Coins className="w-8 h-8" />
+            </div>
+            <div>
+              <span className={`text-xs sm:text-sm font-semibold ${labaSaatIni >= 0 ? 'text-emerald-400' : 'text-rose-400'} uppercase tracking-wider block`}>
+                {FEATURE_FLAGS.ENABLE_CASH_BALANCE ? 'SALDO KAS SAAT INI' : 'LABA / KEUNTUNGAN SAAT INI'}
+              </span>
+              <div className="text-3xl sm:text-4xl font-black text-white mt-1 tracking-tight">
+                {labaSaatIni < 0 ? '-' : ''}Rp. {formatIDR(Math.abs(labaSaatIni))}
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                {labaSaatIni >= 0
+                  ? 'Akumulasi laba bersih dari seluruh omset dikurangi pengeluaran.'
+                  : 'Total pengeluaran kafe saat ini melebihi total omset.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 border-t md:border-t-0 pt-4 md:pt-0 border-slate-800">
+            <div className="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700/80">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Total Omset</span>
+              </div>
+              <div className="text-base sm:text-lg font-black text-emerald-400 mt-1">
+                + Rp. {formatIDR(totalOmset)}
+              </div>
+            </div>
+
+            <div className="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700/80">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
+                <span>Pengeluaran</span>
+              </div>
+              <div className="text-base sm:text-lg font-black text-rose-400 mt-1">
+                - Rp. {formatIDR(totalKeluar)}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -203,19 +276,21 @@ export function TransactionsView() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setType('capital_in')}
-                  className={`p-2 sm:p-3 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-1 sm:gap-2 ${
-                    type === 'capital_in'
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                      : 'border-slate-200 hover:border-slate-300 text-slate-600'
-                  }`}
-                >
-                  <ArrowDownToLine className="w-4 h-4 sm:w-5 sm:h-5" />
-                  <span className="font-bold text-[10px] sm:text-xs text-center leading-tight">Tambah Modal</span>
-                </button>
+              <div className={`grid ${FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+                {FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT && (
+                  <button
+                    type="button"
+                    onClick={() => setType('capital_in')}
+                    className={`p-2 sm:p-3 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-1 sm:gap-2 ${
+                      type === 'capital_in'
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 hover:border-slate-300 text-slate-600'
+                    }`}
+                  >
+                    <ArrowDownToLine className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <span className="font-bold text-[10px] sm:text-xs text-center leading-tight">Tambah Modal</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setType('capital_out')}
@@ -255,15 +330,53 @@ export function TransactionsView() {
                 </div>
                 
                 <div>
-                  <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Total Dana (Rp)</label>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs sm:text-sm font-medium text-slate-700">Total Dana (Rp)</label>
+                    {(type === 'capital_out' || type === 'salary') && (
+                      <span className="text-[11px] text-slate-500">
+                        Maksimal: <strong className="text-slate-800">Rp. {formatIDR(labaSaatIni)}</strong>
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     required
                     value={amount}
                     onChange={e => setAmount(formatIDR(e.target.value))}
-                    className="w-full px-3 py-2 sm:px-4 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition-all text-base sm:text-lg font-bold"
+                    className={`w-full px-3 py-2 sm:px-4 sm:py-3 rounded-xl border outline-none transition-all text-base sm:text-lg font-bold ${
+                      isOverBalance ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-300 focus:ring-2 focus:ring-slate-900'
+                    }`}
                     placeholder="0"
                   />
+                  {isOverBalance && (
+                    <p className="text-xs text-rose-600 font-semibold mt-1 flex items-center gap-1 animate-in fade-in">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Nominal melebihi laba/keuntungan saat ini (Rp. {formatIDR(labaSaatIni)})</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* Person / Customer Name */}
+                <div>
+                  <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                    {type === 'capital_in' ? 'Nama Penyetor / Sumber (Opsional)' :
+                     type === 'salary' ? 'Nama Karyawan / Penerima Gaji' :
+                     'Nama Penarik / Penerima Dana'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={personName}
+                      onChange={e => setPersonName(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 sm:px-4 sm:pl-10 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none text-sm sm:text-base bg-white"
+                      placeholder={`Misal: ${
+                        type === 'capital_in' ? 'Owner / Kasir' :
+                        type === 'salary' ? 'Budi / Siti' :
+                        'Owner'
+                      }`}
+                    />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
 
                 <div>
@@ -274,9 +387,9 @@ export function TransactionsView() {
                     rows={2}
                     className="w-full px-3 py-2 sm:px-4 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition-all resize-none text-sm sm:text-base"
                     placeholder={`Misal: ${
-                      type === 'capital_in' ? 'Tambahan untuk operasional' :
+                      type === 'capital_in' ? 'Tambahan modal operasional' :
                       type === 'capital_out' ? 'Tarik tunai' :
-                      'Gaji Budi bulan Agustus'
+                      'Gaji bulan ini'
                     }`}
                   />
                 </div>
@@ -286,7 +399,7 @@ export function TransactionsView() {
                 <button
                   type="submit"
                   disabled={processing || !amount}
-                  className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm sm:text-base"
+                  className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm sm:text-base shadow-sm"
                 >
                   <Wallet className="w-5 h-5" />
                   {processing ? 'Memproses...' : 'Simpan Transaksi'}
@@ -301,7 +414,7 @@ export function TransactionsView() {
             <div className="relative flex-1">
               <input
                 type="text"
-                placeholder="Cari transaksi..."
+                placeholder="Cari transaksi, nama orang, catatan..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none text-sm sm:text-base"
@@ -335,11 +448,11 @@ export function TransactionsView() {
             ) : filteredTransactions.length === 0 ? (
               <div className="p-8 text-center text-slate-500">Belum ada riwayat transaksi khusus.</div>
             ) : (
-              <div className="divide-y divide-slate-100 overflow-y-auto max-h-[600px] lg:max-h-[calc(100vh-250px)]">
+              <div className="divide-y divide-slate-100 overflow-y-auto max-h-[600px] lg:max-h-[calc(100vh-320px)]">
                 {filteredTransactions.map(t => (
                   <div key={t.id} className="group p-4 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row justify-between gap-3 sm:items-center">
                     <div>
-                      <div className="flex items-center gap-2 mb-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
                         <span className="font-semibold text-slate-900 text-sm sm:text-base">{t.items[0]?.name || 'Transaksi'}</span>
                         {t.type === 'capital_in' && (
                           <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">
@@ -353,7 +466,15 @@ export function TransactionsView() {
                         )}
                         {t.type === 'salary' && (
                           <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-700">
-                            Keluar
+                            Gaji
+                          </span>
+                        )}
+
+                        {/* Customer / Actor Name */}
+                        {t.customerName && (
+                          <span className="text-xs bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-200">
+                            <User className="w-3 h-3 text-slate-500" />
+                            {t.customerName}
                           </span>
                         )}
                       </div>
@@ -373,6 +494,7 @@ export function TransactionsView() {
                           onClick={() => {
                             setEditingTx(t);
                             setEditAmount(formatIDR(t.totalAmount));
+                            setEditPersonName(t.customerName || '');
                             setEditNotes(t.notes || '');
                           }}
                           className="p-2 text-slate-600 bg-amber-100 hover:bg-amber-200 hover:text-amber-700 rounded-lg transition-colors flex items-center justify-center"
@@ -445,6 +567,17 @@ export function TransactionsView() {
                   />
                 </div>
               </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Nama Pelanggan / Penyetor / Penerima</label>
+                <input
+                  type="text"
+                  value={editPersonName}
+                  onChange={(e) => setEditPersonName(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+                  placeholder="Nama orang..."
+                />
+              </div>
               
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">Catatan</label>
@@ -506,10 +639,13 @@ export function TransactionsView() {
       {insufficientBalance.show && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-slate-900 mb-4">Saldo Tidak Cukup</h3>
-            <p className="text-slate-600 mb-8">
-              Saldo kas saat ini tidak mencukupi untuk transaksi ini.<br/><br/>
-              Saldo saat ini: <strong className="text-slate-900">Rp. {formatIDR(insufficientBalance.currentSaldo)}</strong>
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 mb-2">Laba Tidak Mencukupi</h3>
+            <p className="text-slate-600 mb-6 text-sm">
+              Transaksi tidak dapat diproses karena nominal melebihi sisa keuntungan bersih saat ini.<br/><br/>
+              Laba/Keuntungan saat ini: <strong className="text-rose-600 block text-lg mt-1 font-black">Rp. {formatIDR(insufficientBalance.currentSaldo)}</strong>
             </p>
             <button
               onClick={() => setInsufficientBalance({show: false, currentSaldo: 0})}

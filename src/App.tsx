@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar } from './components/Sidebar';
+import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './views/HomeView';
 import { PosView } from './views/PosView';
 import { ExpensesView } from './views/ExpensesView';
@@ -8,25 +9,68 @@ import { EmployeesView } from './views/EmployeesView';
 import { ReportsView } from './views/ReportsView';
 import { HistoryView } from './views/HistoryView';
 import { TransactionsView } from './views/TransactionsView';
+import { AppUser } from './types';
+import { getActiveUser, setActiveUser } from './lib/auth';
 
 export default function App() {
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => getActiveUser());
   const [currentTab, setCurrentTab] = useState('home');
-  const isAdmin = true; // Bypass auth for now
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  // If cashier logs in, force tab to 'pos'
+  useEffect(() => {
+    if (currentUser) {
+      if (currentUser.role === 'cashier') {
+        setCurrentTab('pos');
+      }
+    }
+  }, [currentUser]);
+
+  const handleLoginSuccess = (user: AppUser) => {
+    setCurrentUser(user);
+    if (user.role === 'admin') {
+      setCurrentTab('home');
+    } else {
+      setCurrentTab('pos');
+    }
+  };
+
+  const handleLogout = () => {
+    setActiveUser(null);
+    setCurrentUser(null);
+  };
+
+  // If not logged in, immediately display the quick-selection login screen
+  if (!currentUser) {
+    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  }
 
   return (
     <div className="flex flex-col lg:flex-row h-screen overflow-hidden bg-slate-50 font-sans">
-      <Sidebar currentTab={currentTab} setTab={setCurrentTab} isAdmin={isAdmin} />
+      <Sidebar 
+        currentTab={currentTab} 
+        setTab={setCurrentTab} 
+        currentUser={currentUser} 
+        onLogout={handleLogout} 
+      />
       <main className={`flex-1 flex flex-col relative ${currentTab === 'pos' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-        {currentTab === 'home' && <HomeView setTab={setCurrentTab} />}
-        {currentTab === 'pos' && <PosView />}
-        {currentTab === 'history' && <HistoryView isAdmin={isAdmin} />}
-        {currentTab === 'expenses' && <ExpensesView />}
-        {currentTab === 'transactions' && <TransactionsView />}
-        {currentTab === 'catalog' && <CatalogView isAdmin={isAdmin} />}
-        {currentTab === 'employees' && <EmployeesView isAdmin={isAdmin} />}
-        {currentTab === 'reports' && <ReportsView isAdmin={isAdmin} />}
+        {/* If user is not admin (i.e. cashier), only POS menu is permitted */}
+        {!isAdmin ? (
+          <PosView />
+        ) : (
+          <>
+            {currentTab === 'home' && <HomeView setTab={setCurrentTab} />}
+            {currentTab === 'pos' && <PosView />}
+            {currentTab === 'history' && <HistoryView isAdmin={isAdmin} />}
+            {currentTab === 'expenses' && <ExpensesView />}
+            {currentTab === 'transactions' && <TransactionsView />}
+            {currentTab === 'catalog' && <CatalogView isAdmin={isAdmin} />}
+            {currentTab === 'employees' && <EmployeesView isAdmin={isAdmin} />}
+            {currentTab === 'reports' && <ReportsView isAdmin={isAdmin} />}
+          </>
+        )}
       </main>
     </div>
   );
 }
-

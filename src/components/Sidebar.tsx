@@ -11,18 +11,23 @@ import {
   Wallet,
   Menu,
   X,
-  Users
+  Users,
+  ShieldCheck,
+  UserCheck
 } from 'lucide-react';
-import { auth } from '../lib/firebase';
+import { AppUser } from '../types';
 
 interface SidebarProps {
   currentTab: string;
   setTab: (tab: string) => void;
-  isAdmin?: boolean;
+  currentUser: AppUser | null;
+  onLogout: () => void;
 }
 
-export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
+export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const isAdmin = currentUser?.role === 'admin';
 
   const allNavItems = [
     { id: 'home', label: 'Dashboard', icon: Home },
@@ -35,7 +40,10 @@ export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
     { id: 'reports', label: 'Laporan', icon: BarChart3 },
   ];
 
-  const navItems = isAdmin ? allNavItems : allNavItems.filter(item => item.id === 'pos' || item.id === 'history');
+  // Cashier only gets 'pos' (Kasir) menu
+  const navItems = isAdmin 
+    ? allNavItems 
+    : allNavItems.filter(item => item.id === 'pos');
 
   const SidebarContent = () => (
     <>
@@ -81,13 +89,28 @@ export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
         })}
       </nav>
 
-      <div className="p-4 border-t border-rose-700 shrink-0">
-        <div className="flex items-center justify-between px-4 py-2 text-sm text-rose-200">
-          <span className="truncate pr-2 font-medium">{auth.currentUser?.email?.replace('@cafepos.com', '')}</span>
+      {/* User profile & Logout */}
+      <div className="p-4 border-t border-rose-700 shrink-0 bg-rose-700/30">
+        <div className="flex items-center justify-between gap-2 px-2 py-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+              isAdmin ? 'bg-rose-800 text-rose-200' : 'bg-emerald-600 text-white'
+            }`}>
+              {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white truncate leading-tight">
+                {currentUser?.name || 'User'}
+              </div>
+              <div className="text-[11px] text-rose-200 font-medium">
+                {isAdmin ? 'Admin' : 'Kasir'} (@{currentUser?.username})
+              </div>
+            </div>
+          </div>
           <button 
-            onClick={() => auth.signOut()}
-            className="p-2 hover:bg-rose-700 rounded-lg transition-colors text-rose-200 hover:text-white"
-            title="Keluar"
+            onClick={onLogout}
+            className="p-2 hover:bg-rose-800 rounded-lg transition-colors text-rose-200 hover:text-white shrink-0"
+            title="Keluar / Ganti Akun"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -113,18 +136,28 @@ export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
           </div>
           <div>
             <span className="font-bold text-base leading-tight block">Kedai Cle & Gema</span>
-            <span className="text-[11px] text-rose-200 font-medium">
-              {navItems.find(i => i.id === currentTab)?.label || 'POS System'}
+            <span className="text-[11px] text-rose-200 font-medium flex items-center gap-1">
+              <span>{currentUser?.name} ({isAdmin ? 'Admin' : 'Kasir'})</span>
             </span>
           </div>
         </div>
-        <button 
-          onClick={() => setIsMobileMenuOpen(true)} 
-          className="p-2 -mr-1 text-white hover:bg-rose-700 active:bg-rose-800 rounded-xl transition-colors flex items-center gap-2 bg-rose-700/50 border border-rose-500/50"
-        >
-          <Menu className="w-5 h-5" />
-          <span className="text-xs font-semibold pr-1">Menu</span>
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onLogout}
+            className="p-2 text-rose-200 hover:text-white hover:bg-rose-700 rounded-xl transition-colors"
+            title="Keluar / Ganti User"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+          <button 
+            onClick={() => setIsMobileMenuOpen(true)} 
+            className="p-2 -mr-1 text-white hover:bg-rose-700 active:bg-rose-800 rounded-xl transition-colors flex items-center gap-1.5 bg-rose-700/50 border border-rose-500/50"
+          >
+            <Menu className="w-5 h-5" />
+            <span className="text-xs font-semibold pr-1">Menu</span>
+          </button>
+        </div>
       </div>
 
       {/* Mobile & Tablet Portrait Drawer Overlay */}
@@ -157,4 +190,3 @@ export function Sidebar({ currentTab, setTab, isAdmin = false }: SidebarProps) {
     </>
   );
 }
-

@@ -18,7 +18,7 @@
       "description": "A record of a sale or purchase.",
       "type": "object",
       "properties": {
-        "type": { "type": "string", "enum": ["sale", "purchase"] },
+        "type": { "type": "string", "enum": ["sale", "purchase", "capital_in", "capital_out", "salary"] },
         "totalAmount": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cash", "qris", "none"] },
         "items": { 
@@ -29,6 +29,35 @@
         "createdAt": { "type": "number", "description": "Timestamp" }
       },
       "required": ["type", "totalAmount", "paymentMethod", "items", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee and staff record with optional cashier credentials.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100, "minLength": 1 },
+        "role": { "type": "string", "maxLength": 50 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "salary": { "type": "number" },
+        "hasKasirAccess": { "type": "boolean" },
+        "username": { "type": "string", "maxLength": 50 },
+        "password": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "number", "description": "Timestamp" },
+        "updatedAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["name", "role"]
+    },
+    "AppUser": {
+      "title": "App User",
+      "description": "Administrative users for the POS and management application.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "maxLength": 50, "minLength": 1 },
+        "password": { "type": "string", "maxLength": 50, "minLength": 1 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "cashier"] }
+      },
+      "required": ["username", "password", "name", "role"]
     }
   },
   "firestore": {
@@ -39,6 +68,14 @@
     "/transactions/{transactionId}": {
       "schema": { "$ref": "#/entities/Transaction" },
       "description": "Contains all sales and purchase transactions for reporting."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Contains employee records and cashier POS login credentials."
+    },
+    "/app_users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Contains administrator user profiles and credentials."
     }
   }
 }

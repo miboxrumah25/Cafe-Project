@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem, TransactionItem, Transaction } from '../types';
-import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2 } from 'lucide-react';
+import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight } from 'lucide-react';
 import { format } from 'date-fns';
-import { printReceipt, printKitchenReceipt } from '../lib/printer';
-import { formatIDR } from '../lib/format';
+import { printReceipt, printKitchenReceipt, printReceiptBrowser, printKitchenReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
+import { formatIDR, parseIDR } from '../lib/format';
 
 export function PosView() {
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -13,11 +13,14 @@ export function PosView() {
   const [loading, setLoading] = useState(true);
   
   const [showQris, setShowQris] = useState(false);
+  const [showCashModal, setShowCashModal] = useState(false);
+  const [cashPaidInput, setCashPaidInput] = useState<string>('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [confirmPayment, setConfirmPayment] = useState<'cash' | 'qris' | null>(null);
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood'>('dine-in');
   const [customerName, setCustomerName] = useState('');
+  const [nameError, setNameError] = useState(false);
+  const customerInputRef = useRef<HTMLInputElement>(null);
   const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
   const [selectedDrink, setSelectedDrink] = useState<CatalogItem | null>(null);
 
@@ -87,18 +90,36 @@ export function PosView() {
 
   const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
 
-  const processPayment = async (method: 'cash' | 'qris') => {
+  const openCashPayment = () => {
     if (cart.length === 0) return;
-    
-    if (method === 'qris') {
-      setShowQris(true);
-      return; // Will process after QRIS is confirmed
+    if (!customerName.trim()) {
+      setNameError(true);
+      customerInputRef.current?.focus();
+      return;
     }
-
-    await finalizeTransaction('cash');
+    setNameError(false);
+    setCashPaidInput(formatIDR(total));
+    setShowCashModal(true);
   };
 
-  const finalizeTransaction = async (method: 'cash' | 'qris') => {
+  const openQrisPayment = () => {
+    if (cart.length === 0) return;
+    if (!customerName.trim()) {
+      setNameError(true);
+      customerInputRef.current?.focus();
+      return;
+    }
+    setNameError(false);
+    setShowQris(true);
+  };
+
+  const finalizeTransaction = async (method: 'cash' | 'qris', cashAmount?: number) => {
+    if (!customerName.trim()) {
+      setNameError(true);
+      customerInputRef.current?.focus();
+      return;
+    }
+
     setProcessing(true);
     try {
       const todayStart = new Date();
@@ -107,16 +128,21 @@ export function PosView() {
       const orderCount = todayDocs.size + 1;
       const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${format(new Date(), 'ddMMyy')}`;
 
+      const finalCashPaid = method === 'cash' ? (cashAmount !== undefined ? cashAmount : total) : undefined;
+      const finalChange = method === 'cash' ? Math.max(0, (finalCashPaid ?? total) - total) : undefined;
+
       const newTxData = {
         type: 'sale',
         totalAmount: total,
         paymentMethod: method,
+        cashPaid: finalCashPaid,
+        changeAmount: finalChange,
         items: cart.map(item => {
           const { variant, ...rest } = item;
           return variant ? { ...rest, variant } : rest;
         }),
         createdAt: serverTimestamp(),
-        customerName: customerName.trim() || 'Pelanggan Umum',
+        customerName: customerName.trim(),
         orderNumber,
         orderType
       };
@@ -131,7 +157,9 @@ export function PosView() {
 
       setCart([]);
       setCustomerName('');
+      setNameError(false);
       setShowQris(false);
+      setShowCashModal(false);
       setShowSuccess(true);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'transactions');
@@ -263,13 +291,39 @@ export function PosView() {
         
         <div className="flex-1 overflow-y-auto p-2.5 md:p-5 space-y-2 md:space-y-4 bg-white">
           <div className="mb-2">
+            <div className="flex justify-between items-center mb-1">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-slate-500" />
+                <span>Nama Pelanggan</span>
+                <span className="text-rose-500 font-black">*</span>
+              </label>
+              {!customerName.trim() && cart.length > 0 && (
+                <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                  Wajib Diisi
+                </span>
+              )}
+            </div>
             <input
+              ref={customerInputRef}
               type="text"
-              placeholder="Nama Pelanggan (Opsional)"
+              placeholder="Masukkan nama pelanggan..."
               value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              className="w-full px-2.5 md:px-4 py-1.5 md:py-2.5 rounded-lg md:rounded-xl border border-slate-300 focus:ring-2 focus:ring-green-600 outline-none text-xs md:text-sm"
+              onChange={(e) => {
+                setCustomerName(e.target.value);
+                if (nameError && e.target.value.trim()) setNameError(false);
+              }}
+              className={`w-full px-2.5 md:px-4 py-1.5 md:py-2.5 rounded-lg md:rounded-xl border ${
+                nameError || (!customerName.trim() && cart.length > 0)
+                  ? 'border-rose-400 bg-rose-50/30 focus:ring-2 focus:ring-rose-500 focus:bg-white'
+                  : 'border-slate-300 focus:ring-2 focus:ring-emerald-600'
+              } outline-none text-xs md:text-sm transition-all`}
             />
+            {nameError && (
+              <p className="text-[11px] text-rose-600 mt-1 font-semibold flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Nama pelanggan wajib diisi sebelum pembayaran!</span>
+              </p>
+            )}
           </div>
           
           {cart.length === 0 ? (
@@ -305,24 +359,33 @@ export function PosView() {
         </div>
 
         <div className="p-2.5 sm:p-3 md:p-5 bg-slate-50 border-t border-slate-200 shrink-0">
-          <div className="flex justify-between items-center mb-2 md:mb-4">
+          <div className="flex justify-between items-center mb-2 md:mb-3">
             <span className="text-slate-600 font-medium text-xs md:text-sm">Total Tagihan</span>
             <span className="text-base sm:text-lg md:text-2xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
           </div>
           
+          {cart.length > 0 && !customerName.trim() && (
+            <div className="mb-2.5 p-2 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-[11px] font-semibold flex items-center gap-1.5 animate-in fade-in duration-150">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+              <span>Wajib mengisi <strong>Nama Pelanggan</strong> untuk melanjutkan pembayaran.</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <button
-              disabled={cart.length === 0 || processing}
-              onClick={() => setConfirmPayment('cash')}
-              className="bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 md:py-3 rounded-lg md:rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors text-xs md:text-sm"
+              disabled={cart.length === 0 || processing || !customerName.trim()}
+              onClick={openCashPayment}
+              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-2 md:py-3 rounded-lg md:rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors text-xs md:text-sm shadow-sm"
+              title={!customerName.trim() ? "Wajib mengisi nama pelanggan" : "Bayar Tunai"}
             >
               <Banknote className="w-4 h-4" />
               <span>Tunai</span>
             </button>
             <button
-              disabled={cart.length === 0 || processing}
-              onClick={() => setConfirmPayment('qris')}
-              className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 md:py-3 rounded-lg md:rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors text-xs md:text-sm"
+              disabled={cart.length === 0 || processing || !customerName.trim()}
+              onClick={openQrisPayment}
+              className="bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-2 md:py-3 rounded-lg md:rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors text-xs md:text-sm shadow-sm"
+              title={!customerName.trim() ? "Wajib mengisi nama pelanggan" : "Bayar QRIS"}
             >
               <QrCode className="w-4 h-4" />
               <span>QRIS</span>
@@ -331,30 +394,130 @@ export function PosView() {
         </div>
       </div>
 
-      {/* Confirmation Modal */}
-      {confirmPayment && (
+      {/* Cash Payment Modal */}
+      {showCashModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-slate-900 mb-4">Konfirmasi Pembayaran</h3>
-            <p className="text-slate-600 mb-8">
-              Apakah anda yakin melakukan pembayaran ini menggunakan {confirmPayment === 'cash' ? 'Tunai' : 'Qris'}?
-            </p>
-            <div className="flex gap-3">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm sm:max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700">
+                  <Banknote className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Pembayaran Tunai</h3>
+                  <p className="text-xs text-slate-500">Hitung nominal bayar & kembalian</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowCashModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Total Tagihan */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 flex justify-between items-center">
+              <span className="text-xs sm:text-sm font-semibold text-slate-600">Total Tagihan:</span>
+              <span className="text-lg sm:text-xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
+            </div>
+
+            {/* Input Nominal Diterima */}
+            <div className="mb-4">
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                Nominal Uang Diterima (Rp)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm sm:text-base">
+                  Rp
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={cashPaidInput}
+                  onChange={(e) => setCashPaidInput(formatIDR(e.target.value))}
+                  placeholder={formatIDR(total)}
+                  className="w-full pl-11 pr-3 py-2.5 sm:py-3 bg-white border-2 border-slate-200 focus:border-emerald-500 rounded-xl font-bold text-base sm:text-lg text-slate-900 outline-none transition-all"
+                  autoFocus
+                />
+              </div>
+
+              {/* Quick Presets */}
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setCashPaidInput(formatIDR(total))}
+                  className="px-2 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 transition-colors"
+                >
+                  Uang Pas
+                </button>
+                {[
+                  10000, 20000, 50000, 100000,
+                  Math.ceil(total / 10000) * 10000,
+                  Math.ceil(total / 50000) * 50000
+                ]
+                  .filter((val, idx, arr) => val >= total && arr.indexOf(val) === idx && val !== total)
+                  .sort((a, b) => a - b)
+                  .slice(0, 5)
+                  .map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setCashPaidInput(formatIDR(val))}
+                      className="px-2 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 transition-colors"
+                    >
+                      {formatIDR(val)}
+                    </button>
+                  ))}
+              </div>
+            </div>
+
+            {/* Kembalian / Status Display */}
+            {(() => {
+              const paid = Number(parseIDR(cashPaidInput)) || 0;
+              const change = paid - total;
+              if (cashPaidInput === '' || paid === 0) {
+                return null;
+              }
+              if (change >= 0) {
+                return (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 sm:p-4 mb-4">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs sm:text-sm font-bold text-emerald-800">Kembalian:</span>
+                      <span className="text-xl sm:text-2xl font-black text-emerald-700">
+                        Rp. {formatIDR(change)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 mb-4 text-rose-700 text-xs font-semibold flex items-center justify-between">
+                  <span>Uang masih kurang:</span>
+                  <span className="font-bold text-sm">Rp. {formatIDR(Math.abs(change))}</span>
+                </div>
+              );
+            })()}
+
+            {/* Action Buttons */}
+            <div className="flex gap-2.5 sm:gap-3">
               <button
-                onClick={() => setConfirmPayment(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                type="button"
+                onClick={() => setShowCashModal(false)}
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
               <button
+                type="button"
+                disabled={processing || (Number(parseIDR(cashPaidInput)) || 0) < total}
                 onClick={() => {
-                  const method = confirmPayment;
-                  setConfirmPayment(null);
-                  processPayment(method);
+                  const paid = Number(parseIDR(cashPaidInput)) || total;
+                  finalizeTransaction('cash', paid);
                 }}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20"
               >
-                Ya, Lanjutkan
+                {processing ? 'Memproses...' : 'Bayar & Selesai'}
               </button>
             </div>
           </div>
@@ -435,10 +598,14 @@ export function PosView() {
               <p className="text-emerald-100 text-sm">Order: {completedTx.orderNumber}</p>
             </div>
             
-            <div className="p-6 bg-slate-50 border-b border-slate-200">
-              <div className="text-center mb-6">
-                <h4 className="font-bold text-slate-900">KEDAI CLE AND GEMA</h4>
-                <p className="text-sm text-slate-500">Masakan Penuh Cinta</p>
+            <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
+              <div className="text-center mb-4">
+                <div className="w-16 h-16 rounded-full bg-white mx-auto mb-2 overflow-hidden border border-orange-200 shadow-sm flex items-center justify-center">
+                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-cover" />
+                </div>
+                <h4 className="font-bold text-slate-900 text-base">KEDAI CLE AND GEMA</h4>
+                <p className="text-xs text-slate-500">Masakan Penuh Cinta</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">{getCafeAddress()}</p>
               </div>
               
               <div className="text-sm text-slate-600 space-y-1 mb-4">
@@ -479,7 +646,28 @@ export function PosView() {
               </div>
               <div className="flex justify-between items-center text-sm text-slate-500 mt-1">
                 <span>METODE</span>
-                <span className="uppercase">{completedTx.paymentMethod}</span>
+                <span className="uppercase font-semibold text-slate-700">{completedTx.paymentMethod === 'cash' ? 'TUNAI' : completedTx.paymentMethod.toUpperCase()}</span>
+              </div>
+
+              {completedTx.paymentMethod === 'cash' && (
+                <div className="mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
+                  <div className="flex justify-between items-center text-slate-700">
+                    <span>Nominal Dibayar:</span>
+                    <span className="font-bold text-slate-900">
+                      Rp. {formatIDR(completedTx.cashPaid !== undefined ? completedTx.cashPaid : completedTx.totalAmount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-emerald-800 border-t border-emerald-200/60 pt-1">
+                    <span className="font-bold">Kembalian:</span>
+                    <span className="font-extrabold text-sm sm:text-base text-emerald-700">
+                      Rp. {formatIDR(completedTx.changeAmount !== undefined ? completedTx.changeAmount : Math.max(0, (completedTx.cashPaid ?? completedTx.totalAmount) - completedTx.totalAmount))}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="text-center text-xs text-slate-400 mt-4">
+                Terima Kasih Atas Kunjungannya!<br />Datang Lagi Ya! :)
               </div>
             </div>
             
@@ -491,14 +679,14 @@ export function PosView() {
                 Tutup
               </button>
               <button
-                onClick={() => printKitchenReceipt(completedTx)}
+                onClick={() => { printKitchenReceipt(completedTx).catch(() => {}); }}
                 className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
               >
                 <Printer className="w-5 h-5" />
                 <span className="hidden sm:inline">Struk</span> Dapur
               </button>
               <button
-                onClick={() => printReceipt(completedTx)}
+                onClick={() => { printReceipt(completedTx).catch(() => {}); }}
                 className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
               >
                 <Printer className="w-5 h-5" />

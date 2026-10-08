@@ -28,8 +28,20 @@ export interface Employee {
   phone: string;
   ktpPhotoUrl?: string;
   salary?: number;
+  hasKasirAccess?: boolean;
+  username?: string;
+  password?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export interface AppUser {
+  id: string;
+  username: string;
+  password?: string;
+  name: string;
+  role: 'admin' | 'cashier';
+  employeeId?: string;
 }
 
 export interface Transaction {
@@ -39,6 +51,8 @@ export interface Transaction {
   notes?: string;
   totalAmount: number;
   paymentMethod: 'cash' | 'qris' | 'none';
+  cashPaid?: number;
+  changeAmount?: number;
   items: TransactionItem[];
   createdAt: Timestamp;
   inputDate?: Timestamp;

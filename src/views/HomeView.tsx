@@ -2,8 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, onSnapshot, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, CatalogItem } from '../types';
+import { FEATURE_FLAGS } from '../config/features';
 import { formatIDR } from '../lib/format';
-import { TrendingUp, TrendingDown, DollarSign, Package, ShoppingBag, Coffee, Wallet } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Package, ShoppingBag, Coffee, Wallet, User, Coins } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { startOfDay, endOfDay, format, startOfWeek, endOfWeek } from 'date-fns';
 
@@ -51,15 +52,19 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
     
     let todaySales = 0;
     let todayPurchases = 0;
-    let totalSaldo = 0;
+    let totalOmset = 0;
+    let totalPengeluaran = 0;
     let totalMenu = catalog.filter(c => c.type === 'sale').length;
 
     transactions.forEach(t => {
       const txTime = (t.inputDate || t.createdAt).toMillis();
       
-      // Calculate Total Saldo Kas
-      if (t.type === 'sale' || t.type === 'capital_in') totalSaldo += t.totalAmount;
-      if (t.type === 'purchase' || t.type === 'capital_out' || t.type === 'salary') totalSaldo -= t.totalAmount;
+      // Calculate Total Omset (Penjualan)
+      if (t.type === 'sale') totalOmset += t.totalAmount;
+      if (FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT && t.type === 'capital_in') totalOmset += t.totalAmount;
+
+      // Calculate Total Pengeluaran (Belanja + Gaji + Tarik Dana)
+      if (t.type === 'purchase' || t.type === 'capital_out' || t.type === 'salary') totalPengeluaran += t.totalAmount;
 
       // Calculate Today's Stats
       if (txTime >= start && txTime <= end) {
@@ -68,7 +73,9 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
       }
     });
 
-    return { todaySales, todayPurchases, totalMenu, totalSaldo };
+    const labaSaatIni = totalOmset - totalPengeluaran;
+
+    return { todaySales, todayPurchases, totalMenu, totalOmset, totalPengeluaran, labaSaatIni };
   }, [transactions, catalog]);
 
   const chartData = useMemo(() => {
@@ -99,6 +106,7 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
 
   const recentTransactions = useMemo(() => {
     return [...transactions]
+      .filter(t => FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT || t.type !== 'capital_in')
       .sort((a, b) => (b.inputDate || b.createdAt).toMillis() - (a.inputDate || a.createdAt).toMillis())
       .slice(0, 5);
   }, [transactions]);
@@ -150,14 +158,21 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
 
         <div 
           onClick={() => setTab && setTab('transactions')}
-          className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 flex items-center gap-4 cursor-pointer hover:border-blue-200 hover:shadow-md transition-all active:scale-[0.98]"
+          className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 flex items-center gap-4 cursor-pointer hover:border-emerald-200 hover:shadow-md transition-all active:scale-[0.98]"
         >
-          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-blue-100 text-blue-500 rounded-2xl flex items-center justify-center shrink-0">
-            <Wallet className="w-6 h-6 sm:w-7 sm:h-7" />
+          <div className={`w-12 h-12 sm:w-14 sm:h-14 ${stats.labaSaatIni >= 0 ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'} rounded-2xl flex items-center justify-center shrink-0`}>
+            <Coins className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
           <div>
-            <p className="text-xs sm:text-sm font-medium text-slate-500 mb-1">Saldo Kas Saat Ini</p>
-            <h3 className="text-xl sm:text-2xl font-black text-slate-900">Rp. {formatIDR(stats.totalSaldo)}</h3>
+            <p className="text-xs sm:text-sm font-medium text-slate-500 mb-0.5">
+              {FEATURE_FLAGS.ENABLE_CASH_BALANCE ? 'Saldo Kas Saat Ini' : 'Laba / Keuntungan'}
+            </p>
+            <h3 className={`text-xl sm:text-2xl font-black ${stats.labaSaatIni >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+              {stats.labaSaatIni < 0 ? '-' : ''}Rp. {formatIDR(Math.abs(stats.labaSaatIni))}
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {stats.labaSaatIni >= 0 ? 'Akumulasi laba bersih saat ini' : 'Defisit biaya operasional'}
+            </p>
           </div>
         </div>
 
@@ -203,9 +218,9 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
               <div className="text-center text-slate-500 mt-10">Belum ada transaksi.</div>
             ) : (
               recentTransactions.map(t => (
-                <div key={t.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex justify-between items-center">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
+                <div key={t.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex justify-between items-center gap-3">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className={`w-2 h-2 rounded-full ${(t.type === 'sale' || t.type === 'capital_in') ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
                       <span className="text-sm font-bold text-slate-800">
                         {t.type === 'sale' ? 'Penjualan' : 
@@ -214,12 +229,18 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
                          t.type === 'capital_out' ? 'Tarik Dana' : 
                          'Bayar Gaji'}
                       </span>
+                      {t.customerName && (
+                        <span className="text-xs bg-slate-200/90 text-slate-700 font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-300/50">
+                          <User className="w-3 h-3 text-slate-500" />
+                          {t.customerName}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-slate-500">
                       {format((t.inputDate || t.createdAt).toDate(), 'dd MMM, HH:mm')}
                     </div>
                   </div>
-                  <div className={`font-bold ${(t.type === 'sale' || t.type === 'capital_in') ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  <div className={`font-bold shrink-0 ${(t.type === 'sale' || t.type === 'capital_in') ? 'text-emerald-600' : 'text-rose-600'}`}>
                     {(t.type === 'sale' || t.type === 'capital_in') ? '+' : '-'} Rp. {formatIDR(t.totalAmount)}
                   </div>
                 </div>

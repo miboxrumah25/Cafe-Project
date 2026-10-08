@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Employee } from '../types';
-import { Users, Plus, Edit2, Trash2, X, Check, Image as ImageIcon, Phone, DollarSign } from 'lucide-react';
+import { Users, Plus, Edit2, Trash2, X, Check, Image as ImageIcon, Phone, DollarSign, ShoppingCart, KeyRound, Lock, Eye, EyeOff } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
 
 export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
@@ -16,6 +16,10 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
   const [phone, setPhone] = useState('');
   const [ktpPhotoUrl, setKtpPhotoUrl] = useState('');
   const [salary, setSalary] = useState('');
+  const [hasKasirAccess, setHasKasirAccess] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showKasirPassword, setShowKasirPassword] = useState(false);
   const [processing, setProcessing] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -80,28 +84,39 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
     e.preventDefault();
     if (!name || !role) return;
 
+    if (hasKasirAccess) {
+      if (!username.trim()) {
+        alert('Username kasir wajib diisi jika akses kasir diaktifkan!');
+        return;
+      }
+      if (!password.trim()) {
+        alert('Password kasir wajib diisi jika akses kasir diaktifkan!');
+        return;
+      }
+    }
+
     setProcessing(true);
     const parsedSalary = parseIDR(salary);
     
     try {
+      const payload: any = {
+        name,
+        role,
+        phone,
+        ktpPhotoUrl,
+        salary: parsedSalary,
+        hasKasirAccess: !!hasKasirAccess,
+        username: hasKasirAccess ? username.trim().toLowerCase() : '',
+        password: hasKasirAccess ? password.trim() : '',
+        updatedAt: serverTimestamp(),
+      };
+
       if (editingId) {
-        await updateDoc(doc(db, 'employees', editingId), {
-          name,
-          role,
-          phone,
-          ktpPhotoUrl,
-          salary: parsedSalary,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'employees', editingId), payload);
       } else {
         await addDoc(collection(db, 'employees'), {
-          name,
-          role,
-          phone,
-          ktpPhotoUrl,
-          salary: parsedSalary,
+          ...payload,
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
         });
       }
       resetForm();
@@ -118,12 +133,15 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
     setPhone(item.phone || '');
     setKtpPhotoUrl(item.ktpPhotoUrl || '');
     setSalary(item.salary ? formatIDR(item.salary) : '');
+    setHasKasirAccess(!!item.hasKasirAccess);
+    setUsername(item.username || '');
+    setPassword(item.password || '');
     setEditingId(item.id);
     setShowForm(true);
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus karyawan ini?')) return;
+    if (!window.confirm('Apakah Anda yakin ingin menghapus karyawan ini? Akun kasir yang terhubung juga akan dihapus.')) return;
     try {
       await deleteDoc(doc(db, 'employees', id));
     } catch (error) {
@@ -137,6 +155,10 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
     setPhone('');
     setKtpPhotoUrl('');
     setSalary('');
+    setHasKasirAccess(false);
+    setUsername('');
+    setPassword('');
+    setShowKasirPassword(false);
     setEditingId(null);
     setShowForm(false);
     if (fileInputRef.current) {
@@ -233,6 +255,69 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
                   className="w-full px-4 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm sm:text-base file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100"
                 />
               </div>
+
+              {/* Cashier Access Section */}
+              <div className="md:col-span-2 p-4 bg-amber-50/70 rounded-2xl border border-amber-200">
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    id="hasKasirAccess"
+                    checked={hasKasirAccess}
+                    onChange={(e) => setHasKasirAccess(e.target.checked)}
+                    className="mt-1 w-5 h-5 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer"
+                  />
+                  <div className="flex-1">
+                    <label htmlFor="hasKasirAccess" className="font-bold text-slate-800 text-sm cursor-pointer flex items-center gap-1.5">
+                      <ShoppingCart className="w-4 h-4 text-amber-600" />
+                      <span>Beri Akses Akun Kasir (POS)</span>
+                    </label>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Jika dicentang, karyawan ini dapat login ke aplikasi untuk menerima pesanan (hanya menu Kasir).
+                    </p>
+
+                    {hasKasirAccess && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-3 border-t border-amber-200/80 animate-in fade-in duration-150">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Username Kasir <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required={hasKasirAccess}
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                            placeholder="misal: budi, kasir1"
+                            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm font-mono bg-white"
+                          />
+                          <p className="text-[10px] text-slate-400 mt-1">Huruf kecil tanpa spasi.</p>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Password / PIN Kasir <span className="text-rose-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showKasirPassword ? 'text' : 'password'}
+                              required={hasKasirAccess}
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              placeholder="misal: 1234 atau kata sandi"
+                              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm bg-white pr-10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowKasirPassword(!showKasirPassword)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            >
+                              {showKasirPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
             
             {ktpPhotoUrl && (
@@ -315,6 +400,23 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
                       <span>Tidak ada foto KTP</span>
                     </div>
                   )}
+
+                  {/* Cashier Access Status Badge */}
+                  <div className="pt-2.5 mt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-medium flex items-center gap-1">
+                      <ShoppingCart className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Akses Kasir:</span>
+                    </span>
+                    {employee.hasKasirAccess && employee.username ? (
+                      <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                        <span>Aktif (@{employee.username})</span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 bg-slate-100 px-2 py-0.5 rounded-lg">
+                        Tidak Aktif
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             ))

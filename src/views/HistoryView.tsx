@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem } from '../types';
 import { format } from 'date-fns';
-import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus } from 'lucide-react';
-import { printReceipt, printKitchenReceipt } from '../lib/printer';
+import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp } from 'lucide-react';
+import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 
 export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
@@ -12,8 +12,10 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'cash' | 'qris'>('all');
   const [printingId, setPrintingId] = useState<string | null>(null);
   const [viewingTx, setViewingTx] = useState<Transaction | null>(null);
+  const [viewingKitchenTx, setViewingKitchenTx] = useState<Transaction | null>(null);
   
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editCart, setEditCart] = useState<TransactionItem[]>([]);
@@ -60,14 +62,24 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
 
   const handlePrint = async (tx: Transaction) => {
     setPrintingId(tx.id);
-    await printReceipt(tx);
-    setPrintingId(null);
+    try {
+      await printReceipt(tx);
+    } catch {
+      // Handled cleanly
+    } finally {
+      setPrintingId(null);
+    }
   };
 
   const handlePrintKitchen = async (tx: Transaction) => {
     setPrintingId(`kitchen-${tx.id}`);
-    await printKitchenReceipt(tx);
-    setPrintingId(null);
+    try {
+      await printKitchenReceipt(tx);
+    } catch {
+      // Handled cleanly
+    } finally {
+      setPrintingId(null);
+    }
   };
 
   const startEditing = (tx: Transaction) => {
@@ -111,10 +123,15 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     setSavingEdit(true);
     try {
       const totalAmount = editCart.reduce((sum, item) => sum + item.subtotal, 0);
+      const isCash = editPaymentMethod === 'cash';
+      const cashPaid = isCash ? (editingTx.cashPaid && editingTx.cashPaid >= totalAmount ? editingTx.cashPaid : totalAmount) : undefined;
+      const changeAmount = isCash ? Math.max(0, (cashPaid ?? totalAmount) - totalAmount) : undefined;
       await updateDoc(doc(db, 'transactions', editingTx.id), {
         items: editCart,
         totalAmount,
-        paymentMethod: editPaymentMethod
+        paymentMethod: editPaymentMethod,
+        cashPaid: cashPaid ?? null,
+        changeAmount: changeAmount ?? null
       });
       setEditingTx(null);
     } catch (error) {
@@ -134,8 +151,31 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     }
   };
 
+  const paymentStats = useMemo(() => {
+    let cashTotal = 0;
+    let cashCount = 0;
+    let qrisTotal = 0;
+    let qrisCount = 0;
+    let allTotal = 0;
+
+    transactions.forEach(t => {
+      allTotal += t.totalAmount;
+      if (t.paymentMethod === 'qris') {
+        qrisTotal += t.totalAmount;
+        qrisCount++;
+      } else {
+        cashTotal += t.totalAmount;
+        cashCount++;
+      }
+    });
+
+    return { cashTotal, cashCount, qrisTotal, qrisCount, allTotal, totalCount: transactions.length };
+  }, [transactions]);
+
   const filteredTransactions = transactions
     .filter(t => {
+      if (paymentFilter === 'cash' && t.paymentMethod !== 'cash') return false;
+      if (paymentFilter === 'qris' && t.paymentMethod !== 'qris') return false;
       const s = searchTerm.toLowerCase();
       return (
         (t.orderNumber?.toLowerCase().includes(s)) ||
@@ -170,16 +210,16 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Riwayat Order</h1>
-          <p className="text-slate-500 mt-1">Daftar semua orderan masuk dan cetak ulang struk.</p>
+          <p className="text-slate-500 mt-1">Daftar semua orderan masuk, klasifikasi pembayaran, dan cetak ulang struk.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 max-w-lg w-full">
           <div className="relative flex-1">
             <input
               type="text"
-              placeholder="Cari order..."
+              placeholder="Cari order, nama pelanggan, menu..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none"
+              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none text-sm"
             />
             <Search className="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
@@ -188,7 +228,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'date' | 'amount')}
-              className="px-3 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-white"
+              className="px-3 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-white text-sm"
             >
               <option value="date">Urut Tanggal</option>
               <option value="amount">Urut Nominal</option>
@@ -205,20 +245,126 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
       </div>
 
+      {/* Payment Classification Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 bg-slate-100 text-slate-700 rounded-2xl flex items-center justify-center shrink-0">
+            <TrendingUp className="w-6 h-6 text-slate-700" />
+          </div>
+          <div>
+            <div className="text-xs font-medium text-slate-500">Total Penjualan</div>
+            <div className="text-xl font-black text-slate-900 mt-0.5">Rp. {formatIDR(paymentStats.allTotal)}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">{paymentStats.totalCount} total transaksi</div>
+          </div>
+        </div>
+
+        <div 
+          onClick={() => setPaymentFilter(paymentFilter === 'cash' ? 'all' : 'cash')}
+          className={`p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-4 ${
+            paymentFilter === 'cash' 
+              ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20' 
+              : 'bg-white border-slate-200 hover:border-emerald-300'
+          }`}
+        >
+          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
+            <Banknote className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+              <span>Pembayaran TUNAI</span>
+              {paymentFilter === 'cash' && <span className="text-[10px] bg-emerald-600 text-white px-1.5 py-0.2 rounded font-bold">Aktif</span>}
+            </div>
+            <div className="text-xl font-black text-emerald-700 mt-0.5">Rp. {formatIDR(paymentStats.cashTotal)}</div>
+            <div className="text-[11px] text-emerald-600 mt-0.5">{paymentStats.cashCount} transaksi tunai</div>
+          </div>
+        </div>
+
+        <div 
+          onClick={() => setPaymentFilter(paymentFilter === 'qris' ? 'all' : 'qris')}
+          className={`p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-4 ${
+            paymentFilter === 'qris' 
+              ? 'bg-purple-50/80 border-purple-500 ring-2 ring-purple-500/20' 
+              : 'bg-white border-slate-200 hover:border-purple-300'
+          }`}
+        >
+          <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-2xl flex items-center justify-center shrink-0">
+            <QrCode className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-purple-800 flex items-center gap-1.5">
+              <span>Pembayaran QRIS</span>
+              {paymentFilter === 'qris' && <span className="text-[10px] bg-purple-600 text-white px-1.5 py-0.2 rounded font-bold">Aktif</span>}
+            </div>
+            <div className="text-xl font-black text-purple-700 mt-0.5">Rp. {formatIDR(paymentStats.qrisTotal)}</div>
+            <div className="text-[11px] text-purple-600 mt-0.5">{paymentStats.qrisCount} transaksi QRIS</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Tabs for Quick Selection */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          onClick={() => setPaymentFilter('all')}
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+            paymentFilter === 'all'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+          }`}
+        >
+          Semua Metode ({paymentStats.totalCount})
+        </button>
+        <button
+          onClick={() => setPaymentFilter('cash')}
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+            paymentFilter === 'cash'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'
+          }`}
+        >
+          <Banknote className="w-4 h-4" />
+          <span>Tunai / Cash ({paymentStats.cashCount})</span>
+        </button>
+        <button
+          onClick={() => setPaymentFilter('qris')}
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+            paymentFilter === 'qris'
+              ? 'bg-purple-600 text-white shadow-sm'
+              : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50'
+          }`}
+        >
+          <QrCode className="w-4 h-4" />
+          <span>QRIS ({paymentStats.qrisCount})</span>
+        </button>
+      </div>
+
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
         {filteredTransactions.length === 0 ? (
-          <div className="text-center text-slate-500 p-12">Belum ada riwayat order.</div>
+          <div className="text-center text-slate-500 p-12">
+            Belum ada riwayat order {paymentFilter !== 'all' ? `dengan metode ${paymentFilter.toUpperCase()}` : ''}.
+          </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredTransactions.map(t => (
               <div key={t.id} className="p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-2">
-                    <span className="bg-emerald-100 text-emerald-700 font-bold px-3 py-1 rounded-lg text-sm">
+                    <span className="bg-slate-100 text-slate-800 font-bold px-3 py-1 rounded-lg text-sm border border-slate-200">
                       {t.orderNumber || 'No Order'}
                     </span>
+
+                    {/* Method Classification Badge */}
+                    {t.paymentMethod === 'qris' ? (
+                      <span className="bg-purple-100 text-purple-700 border border-purple-200 font-bold px-2.5 py-0.5 rounded-md text-xs flex items-center gap-1">
+                        <QrCode className="w-3.5 h-3.5" /> QRIS
+                      </span>
+                    ) : (
+                      <span className="bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-0.5 rounded-md text-xs flex items-center gap-1">
+                        <Banknote className="w-3.5 h-3.5" /> TUNAI
+                      </span>
+                    )}
+
                     {t.orderType === 'grabfood' && (
-                      <span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-md text-xs">
+                      <span className="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md text-xs border border-emerald-200">
                         GrabFood
                       </span>
                     )}
@@ -232,10 +378,14 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                         Dine-In
                       </span>
                     )}
-                    <span className="font-medium text-slate-900">
+
+                    {/* Customer Name */}
+                    <span className="font-bold text-slate-900 flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg text-sm">
+                      <User className="w-3.5 h-3.5 text-slate-500" />
                       {t.customerName || 'Pelanggan Umum'}
                     </span>
-                    <span className="text-sm text-slate-500">
+
+                    <span className="text-xs text-slate-500">
                       • {t.createdAt ? format((t.inputDate || t.createdAt).toDate(), 'dd MMM yyyy, HH:mm') : '-'}
                     </span>
                   </div>
@@ -247,7 +397,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 <div className="flex items-center justify-between md:justify-end gap-2 md:gap-4 border-t md:border-t-0 pt-4 md:pt-0 border-slate-100">
                   <div className="text-right mr-2 md:mr-4">
                     <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      {t.paymentMethod === 'qris' ? 'QRIS' : 'TUNAI'}
+                      {t.paymentMethod === 'qris' ? 'VIA QRIS' : 'VIA TUNAI'}
                     </div>
                     <div className="text-xl font-black text-emerald-600">
                       Rp. {formatIDR(t.totalAmount)}
@@ -302,9 +452,13 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             </div>
             
             <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
-              <div className="text-center mb-6">
-                <h4 className="font-bold text-slate-900">KEDAI CLE AND GEMA</h4>
-                <p className="text-sm text-slate-500">Masakan Penuh Cinta</p>
+              <div className="text-center mb-4">
+                <div className="w-16 h-16 rounded-full bg-white mx-auto mb-2 overflow-hidden border border-orange-200 shadow-sm flex items-center justify-center">
+                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-cover" />
+                </div>
+                <h4 className="font-bold text-slate-900 text-base">KEDAI CLE AND GEMA</h4>
+                <p className="text-xs text-slate-500">Masakan Penuh Cinta</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">{getCafeAddress()}</p>
               </div>
               
               <div className="text-sm text-slate-600 space-y-1 mb-4">
@@ -318,7 +472,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </div>
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
-                  <span className="font-bold text-slate-900">{viewingTx.customerName}</span>
+                  <span className="font-bold text-slate-900">{viewingTx.customerName || 'Pelanggan Umum'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Waktu:</span>
@@ -345,32 +499,140 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               </div>
               <div className="flex justify-between items-center text-sm text-slate-500 mt-1">
                 <span>METODE</span>
-                <span className="uppercase">{viewingTx.paymentMethod}</span>
+                <span className={`uppercase font-bold px-2 py-0.5 rounded text-xs ${
+                  viewingTx.paymentMethod === 'qris' ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'
+                }`}>
+                  {viewingTx.paymentMethod === 'qris' ? 'QRIS' : 'TUNAI'}
+                </span>
+              </div>
+
+              {viewingTx.paymentMethod === 'cash' && (
+                <div className="mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
+                  <div className="flex justify-between items-center text-slate-700">
+                    <span>Nominal Dibayar:</span>
+                    <span className="font-bold text-slate-900">
+                      Rp. {formatIDR(viewingTx.cashPaid !== undefined ? viewingTx.cashPaid : viewingTx.totalAmount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-emerald-800 border-t border-emerald-200/60 pt-1">
+                    <span className="font-bold">Kembalian:</span>
+                    <span className="font-extrabold text-sm sm:text-base text-emerald-700">
+                      Rp. {formatIDR(viewingTx.changeAmount !== undefined ? viewingTx.changeAmount : Math.max(0, (viewingTx.cashPaid ?? viewingTx.totalAmount) - viewingTx.totalAmount))}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="text-center text-xs text-slate-400 mt-4">
+                Terima Kasih Atas Kunjungannya!<br />Datang Lagi Ya! :)
+              </div>
+            </div>
+            
+            <div className="p-4 bg-white flex gap-2 sm:gap-3">
+              <button
+                onClick={() => setViewingTx(null)}
+                className="flex-1 py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+              >
+                Tutup
+              </button>
+              <button
+                onClick={() => setViewingKitchenTx(viewingTx)}
+                className="flex-1 py-3 px-2 rounded-xl font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
+              >
+                <Eye className="w-4 h-4 text-amber-600" />
+                <span>Struk Dapur</span>
+              </button>
+              <button
+                onClick={() => handlePrint(viewingTx)}
+                disabled={printingId === viewingTx.id}
+                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak Kasir</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kitchen Receipt Preview Modal */}
+      {viewingKitchenTx && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-5 bg-slate-900 text-white text-center">
+              <h3 className="text-lg font-bold tracking-wider">STRUK DAPUR</h3>
+              <p className="text-slate-400 text-xs mt-0.5">Pesanan untuk Dapur / Barista (Tanpa Harga)</p>
+            </div>
+            
+            <div className="p-5 bg-slate-50 border-b border-slate-200 max-h-[60vh] overflow-y-auto">
+              <div className="text-sm text-slate-600 space-y-1 mb-4">
+                <div className="flex justify-between">
+                  <span>No Order:</span>
+                  <span className="font-bold text-slate-900">{viewingKitchenTx.orderNumber || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tipe:</span>
+                  <span className="font-bold text-slate-900">
+                    {viewingKitchenTx.orderType === 'grabfood' ? 'GrabFood' : viewingKitchenTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Pelanggan:</span>
+                  <span className="font-bold text-slate-900">{viewingKitchenTx.customerName || 'Pelanggan Umum'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Waktu:</span>
+                  <span>{viewingKitchenTx.createdAt ? format((viewingKitchenTx.inputDate || viewingKitchenTx.createdAt).toDate(), 'dd/MM/yyyy HH:mm') : '-'}</span>
+                </div>
+              </div>
+              
+              <div className="border-t-2 border-dashed border-slate-300 py-3 my-2 space-y-2.5">
+                <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Daftar Menu:</div>
+                {viewingKitchenTx.items.map((item, idx) => (
+                  <div key={idx} className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                    <div className="flex items-start gap-2.5">
+                      <span className="bg-slate-900 text-white font-extrabold text-xs px-2.5 py-1 rounded-md shrink-0">
+                        {item.qty}x
+                      </span>
+                      <div className="flex-1 font-bold text-slate-900 text-sm leading-snug">
+                        {item.name}
+                      </div>
+                    </div>
+                    {item.notes && (
+                      <div className="text-amber-700 text-xs italic mt-1.5 pl-8">
+                        *Catatan: {item.notes}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {viewingKitchenTx.notes && (
+                <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
+                  <span className="font-bold">Catatan Khusus: </span>
+                  {viewingKitchenTx.notes}
+                </div>
+              )}
+
+              <div className="text-center text-[11px] text-slate-400 mt-4 border-t border-dashed border-slate-200 pt-3">
+                Harap siapkan pesanan sesuai urutan tiket dapur
               </div>
             </div>
             
             <div className="p-4 bg-white flex gap-3">
               <button
-                onClick={() => setViewingTx(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                onClick={() => setViewingKitchenTx(null)}
+                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Tutup
               </button>
               <button
-                onClick={() => handlePrintKitchen(viewingTx)}
-                disabled={printingId === `kitchen-${viewingTx.id}`}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-800 hover:bg-slate-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                onClick={() => handlePrintKitchen(viewingKitchenTx)}
+                disabled={printingId === `kitchen-${viewingKitchenTx.id}`}
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors text-xs sm:text-sm flex items-center justify-center gap-2"
               >
-                <Printer className="w-5 h-5" />
-                <span className="hidden sm:inline">Struk</span> Dapur
-              </button>
-              <button
-                onClick={() => handlePrint(viewingTx)}
-                disabled={printingId === viewingTx.id}
-                className="flex-1 py-3 px-2 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-              >
-                <Printer className="w-5 h-5" />
-                <span className="hidden sm:inline">Struk</span> Kasir
+                <Printer className="w-4 h-4" />
+                <span>Cetak Dapur</span>
               </button>
             </div>
           </div>
