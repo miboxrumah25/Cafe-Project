@@ -56,9 +56,15 @@ export default function App() {
         onLogout={handleLogout} 
       />
       <main className={`flex-1 flex flex-col relative ${currentTab === 'pos' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-        {/* If user is not admin (i.e. cashier), only POS menu is permitted */}
+        {/* If user is not admin (i.e. cashier), only POS and Riwayat Order are permitted */}
         {!isAdmin ? (
-          <PosView />
+          <>
+            {currentTab === 'history' ? (
+              <HistoryView isAdmin={isAdmin} />
+            ) : (
+              <PosView />
+            )}
+          </>
         ) : (
           <>
             {currentTab === 'home' && <HomeView setTab={setCurrentTab} />}

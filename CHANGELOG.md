@@ -4,6 +4,23 @@ Semua perubahan dan pembaruan penting pada aplikasi POS Kedai Cle and Gema dicat
 
 ---
 
+## [v1.6.0] - 2026-10-09
+
+### 🚀 Ditambahkan (Added)
+- **Seleksi & Filter Tanggal di Menu Riwayat Order (`HistoryView`)**:
+  - **Toolbar Pemilih Tanggal Terdedikasi**: Pengguna dapat memilih tanggal spesifik melalui pemilih tanggal (*Date Picker*) bawaan kalender.
+  - **Tombol Pintas Tanggal Cepat**: Tersedia tombol cepat **"Hari Ini"**, **"Kemarin"**, dan **"Semua Tanggal"** serta tombol **"Reset"**.
+  - **Bawaan Default "Hari Ini"**: Secara otomatis menampilkan pesanan hari ini saat menu dibuka agar kasir/admin langsung fokus ke transaksi operasional harian.
+  - **Sinkronisasi Otomatis Kartu Statistik (Omset, Tunai, QRIS)**: Nilai total omset, transaksi tunai, dan QRIS pada kartu ringkasan di atas otomatis terhitung sesuai tanggal yang sedang dipilih, sangat praktis untuk *closing shift* harian.
+  - **Status & Banner Tanggal Aktif**: Menampilkan label tanggal yang sedang dipantau serta jumlah order yang ditemukan.
+  - **Umpan Balik Status Kosong Cerdas**: Jika tanggal tertentu belum memiliki order, sistem menyediakan pesan informatif dan tombol langsung untuk kembali ke *"Tampilkan Semua Riwayat Tanggal"*.
+- **Pembukaan Akses Menu Riwayat Order untuk Kasir (Non-Admin)**:
+  - Menu **"Riwayat Order"** kini ditampilkan di sidebar kasir di samping menu **"Kasir" (POS)**, baik di desktop maupun drawer navigasi HP/tablet.
+  - **Hak Akses Kasir**: Kasir diizinkan untuk melihat daftar transaksi, membuka detail struk pesanan, dan mencetak ulang struk kasir atau struk dapur.
+  - **Proteksi Keamanan Admin (Role Guard)**: Tombol **"Edit"** dan **"Hapus"** disembunyikan untuk kasir dan diproteksi ketat pada kode program sehingga hanya Admin yang dapat mengubah atau menghapus transaksi.
+
+---
+
 ## [v1.5.0] - 2026-10-08
 
 ### 🚀 Ditambahkan (Added)

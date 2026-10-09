@@ -42,10 +42,10 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
     { id: 'logs', label: 'Log Aktivitas', icon: ClipboardList },
   ];
 
-  // Cashier only gets 'pos' (Kasir) menu
+  // Cashier gets 'pos' (Kasir) and 'history' (Riwayat Order) menu
   const navItems = isAdmin 
     ? allNavItems 
-    : allNavItems.filter(item => item.id === 'pos');
+    : allNavItems.filter(item => item.id === 'pos' || item.id === 'history');
 
   const SidebarContent = () => (
     <>

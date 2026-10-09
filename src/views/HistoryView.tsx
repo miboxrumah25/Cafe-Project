@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem } from '../types';
-import { format } from 'date-fns';
-import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp } from 'lucide-react';
+import { format, subDays, isValid } from 'date-fns';
+import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw } from 'lucide-react';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
@@ -19,6 +19,11 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [viewingTx, setViewingTx] = useState<Transaction | null>(null);
   const [viewingKitchenTx, setViewingKitchenTx] = useState<Transaction | null>(null);
   
+  // Date filtering state - defaults to today so cashier immediately sees today's orders
+  const todayStr = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+  const yesterdayStr = useMemo(() => format(subDays(new Date(), 1), 'yyyy-MM-dd'), []);
+  const [selectedDate, setSelectedDate] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
+
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editCart, setEditCart] = useState<TransactionItem[]>([]);
   const [editPaymentMethod, setEditPaymentMethod] = useState<'cash' | 'qris'>('cash');
@@ -91,12 +96,14 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const startEditing = (tx: Transaction) => {
+    if (!isAdmin) return;
     setEditingTx(tx);
     setEditCart([...tx.items]);
     setEditPaymentMethod(tx.paymentMethod as 'cash' | 'qris' || 'cash');
   };
 
   const updateEditQty = (name: string, delta: number) => {
+    if (!isAdmin) return;
     setEditCart(prev => {
       const existing = prev.find(i => i.name === name);
       if (!existing) return prev;
@@ -109,6 +116,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const addEditItem = (catalogItem: CatalogItem) => {
+    if (!isAdmin) return;
     setEditCart(prev => {
       const existing = prev.find(i => i.name === catalogItem.name);
       if (existing) {
@@ -127,7 +135,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const saveEdit = async () => {
-    if (!editingTx) return;
+    if (!isAdmin || !editingTx) return;
     setSavingEdit(true);
     try {
       const totalAmount = editCart.reduce((sum, item) => sum + item.subtotal, 0);
@@ -163,6 +171,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const deleteTx = async (txId: string) => {
+    if (!isAdmin) return;
     const targetTx = transactions.find(t => t.id === txId);
     if (window.confirm('Apakah Anda yakin ingin menghapus transaksi ini secara permanen?')) {
       try {
@@ -183,6 +192,30 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     }
   };
 
+  const getTxDateString = (t: Transaction): string => {
+    const ts = t.inputDate || t.createdAt;
+    if (!ts) return '';
+    try {
+      if ('toDate' in ts && typeof ts.toDate === 'function') {
+        const d = ts.toDate();
+        return isValid(d) ? format(d, 'yyyy-MM-dd') : '';
+      }
+      if ('toMillis' in ts && typeof ts.toMillis === 'function') {
+        const d = new Date(ts.toMillis());
+        return isValid(d) ? format(d, 'yyyy-MM-dd') : '';
+      }
+      const d = new Date(ts as unknown as string | number);
+      return isValid(d) ? format(d, 'yyyy-MM-dd') : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const dateFilteredTransactions = useMemo(() => {
+    if (!selectedDate) return transactions;
+    return transactions.filter(t => getTxDateString(t) === selectedDate);
+  }, [transactions, selectedDate]);
+
   const paymentStats = useMemo(() => {
     let cashTotal = 0;
     let cashCount = 0;
@@ -190,7 +223,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     let qrisCount = 0;
     let allTotal = 0;
 
-    transactions.forEach(t => {
+    dateFilteredTransactions.forEach(t => {
       allTotal += t.totalAmount;
       if (t.paymentMethod === 'qris') {
         qrisTotal += t.totalAmount;
@@ -201,31 +234,56 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
       }
     });
 
-    return { cashTotal, cashCount, qrisTotal, qrisCount, allTotal, totalCount: transactions.length };
-  }, [transactions]);
+    return { 
+      cashTotal, 
+      cashCount, 
+      qrisTotal, 
+      qrisCount, 
+      allTotal, 
+      totalCount: dateFilteredTransactions.length 
+    };
+  }, [dateFilteredTransactions]);
 
-  const filteredTransactions = transactions
-    .filter(t => {
-      if (paymentFilter === 'cash' && t.paymentMethod !== 'cash') return false;
-      if (paymentFilter === 'qris' && t.paymentMethod !== 'qris') return false;
-      const s = searchTerm.toLowerCase();
-      return (
-        (t.orderNumber?.toLowerCase().includes(s)) ||
-        (t.customerName?.toLowerCase().includes(s)) ||
-        (t.items.some(i => i.name.toLowerCase().includes(s)))
-      );
-    })
-    .sort((a, b) => {
-      let comparison = 0;
-      if (sortBy === 'date') {
-        const timeA = (a.inputDate || a.createdAt)?.toMillis() || 0;
-        const timeB = (b.inputDate || b.createdAt)?.toMillis() || 0;
-        comparison = timeA - timeB;
-      } else {
-        comparison = a.totalAmount - b.totalAmount;
+  const filteredTransactions = useMemo(() => {
+    return dateFilteredTransactions
+      .filter(t => {
+        if (paymentFilter === 'cash' && t.paymentMethod !== 'cash') return false;
+        if (paymentFilter === 'qris' && t.paymentMethod !== 'qris') return false;
+        const s = searchTerm.toLowerCase();
+        if (!s) return true;
+        return (
+          (t.orderNumber?.toLowerCase().includes(s)) ||
+          (t.customerName?.toLowerCase().includes(s)) ||
+          (t.items.some(i => i.name.toLowerCase().includes(s)))
+        );
+      })
+      .sort((a, b) => {
+        let comparison = 0;
+        if (sortBy === 'date') {
+          const timeA = (a.inputDate || a.createdAt)?.toMillis?.() || 0;
+          const timeB = (b.inputDate || b.createdAt)?.toMillis?.() || 0;
+          comparison = timeA - timeB;
+        } else {
+          comparison = a.totalAmount - b.totalAmount;
+        }
+        return sortOrder === 'asc' ? comparison : -comparison;
+      });
+  }, [dateFilteredTransactions, paymentFilter, searchTerm, sortBy, sortOrder]);
+
+  const dateFilterLabel = useMemo(() => {
+    if (!selectedDate) return 'Semua Riwayat Tanggal';
+    if (selectedDate === todayStr) return `Hari Ini (${format(new Date(), 'dd MMM yyyy')})`;
+    if (selectedDate === yesterdayStr) return `Kemarin (${format(subDays(new Date(), 1), 'dd MMM yyyy')})`;
+    try {
+      const parsed = new Date(`${selectedDate}T00:00:00`);
+      if (isValid(parsed)) {
+        return format(parsed, 'dd MMMM yyyy');
       }
-      return sortOrder === 'asc' ? comparison : -comparison;
-    });
+    } catch {
+      // fallback
+    }
+    return selectedDate;
+  }, [selectedDate, todayStr, yesterdayStr]);
 
   if (loading) {
     return (
@@ -275,6 +333,94 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Date Selector Toolbar */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 text-slate-800 font-bold text-sm mr-1">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <span>Pilih Tanggal:</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDate(todayStr)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              selectedDate === todayStr
+                ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-600/30'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+          >
+            <span>Hari Ini</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDate(yesterdayStr)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              selectedDate === yesterdayStr
+                ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-600/30'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+          >
+            <span>Kemarin</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDate('')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              selectedDate === ''
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+          >
+            <span>Semua Tanggal</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-auto">
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50 hover:bg-white text-slate-800 transition-colors"
+            />
+          </div>
+
+          {selectedDate && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate('')}
+              className="px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-xl font-bold border border-rose-200 transition-colors flex items-center gap-1 shrink-0"
+              title="Tampilkan Semua Tanggal"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Active Date Indicator Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-slate-500 px-1">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+            <CalendarDays className="w-4 h-4 text-rose-500" />
+            {dateFilterLabel}
+          </span>
+          <span className="text-slate-300">•</span>
+          <span>{dateFilteredTransactions.length} order ditemukan</span>
+        </div>
+        {!isAdmin && (
+          <span className="text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-md inline-block w-fit">
+            Akses Kasir (Lihat & Cetak Struk)
+          </span>
+        )}
       </div>
 
       {/* Payment Classification Summary Cards */}
@@ -371,8 +517,28 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
 
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
         {filteredTransactions.length === 0 ? (
-          <div className="text-center text-slate-500 p-12">
-            Belum ada riwayat order {paymentFilter !== 'all' ? `dengan metode ${paymentFilter.toUpperCase()}` : ''}.
+          <div className="text-center text-slate-500 p-10 sm:p-14 space-y-3">
+            <div className="w-12 h-12 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto">
+              <Calendar className="w-6 h-6" />
+            </div>
+            <div className="font-bold text-slate-800 text-base">
+              Tidak ada riwayat order pada {dateFilterLabel}
+            </div>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              {paymentFilter !== 'all' ? `Metode pembayaran ${paymentFilter.toUpperCase()} tidak ditemukan. ` : ''}
+              {searchTerm ? `Pencarian "${searchTerm}" tidak ditemukan. ` : ''}
+              Silakan pilih tanggal lain di menu atas atau tekan tombol di bawah untuk melihat seluruh data.
+            </p>
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Tampilkan Semua Riwayat Tanggal</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -444,22 +610,26 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                       <Eye className="w-4 h-4" />
                       <span className="hidden sm:inline">Lihat</span>
                     </button>
-                    <button
-                      onClick={() => startEditing(t)}
-                      className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
-                      title="Edit Pesanan"
-                    >
-                      <Edit className="w-4 h-4" />
-                      <span className="hidden sm:inline">Edit</span>
-                    </button>
-                    <button
-                      onClick={() => deleteTx(t.id!)}
-                      className="flex items-center gap-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
-                      title="Hapus Transaksi"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span className="hidden sm:inline">Hapus</span>
-                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          onClick={() => startEditing(t)}
+                          className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                          title="Edit Pesanan (Admin)"
+                        >
+                          <Edit className="w-4 h-4" />
+                          <span className="hidden sm:inline">Edit</span>
+                        </button>
+                        <button
+                          onClick={() => deleteTx(t.id!)}
+                          className="flex items-center gap-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                          title="Hapus Transaksi (Admin)"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          <span className="hidden sm:inline">Hapus</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={() => handlePrint(t)}
                       disabled={printingId === t.id}
@@ -704,7 +874,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
       )}
       {/* Edit Transaction Modal */}
-      {editingTx && (
+      {editingTx && isAdmin && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-3xl w-full max-w-lg flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh]">
             <div className="p-6 bg-amber-500 text-white flex items-center justify-between shrink-0">
