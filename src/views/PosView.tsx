@@ -54,13 +54,29 @@ export function PosView() {
     }
   };
 
+  const isTehTawarSpecial = (item: CatalogItem) => {
+    const normalizedName = (item.name || '').trim().toLowerCase();
+    return (
+      normalizedName === 'teh tawar' &&
+      (orderType === 'dine-in' || orderType === 'takeaway')
+    );
+  };
+
+  const getDrinkPrice = (item: CatalogItem, variant?: 'panas' | 'dingin') => {
+    if (isTehTawarSpecial(item)) {
+      if (variant === 'dingin') return 3000;
+      return 2000;
+    }
+    return orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price;
+  };
+
   const addToCart = (item: CatalogItem, variant?: 'panas' | 'dingin') => {
     if (item.category === 'minuman' && !variant) {
       setSelectedDrink(item);
       return;
     }
 
-    const currentPrice = orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price;
+    const currentPrice = getDrinkPrice(item, variant);
 
     setCart(prev => {
       const nameWithVariant = variant ? `${item.name} (${variant === 'panas' ? 'Panas' : 'Dingin'})` : item.name;
@@ -381,27 +397,41 @@ export function PosView() {
                   Minuman
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
-                  {items.filter(i => i.category === 'minuman').map(item => (
-                    <button
-                      key={item.id}
-                      onClick={() => addToCart(item)}
-                      className="bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full"
-                    >
-                      {item.image ? (
-                        <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
-                      ) : (
-                        <div className="w-full aspect-video bg-slate-50 rounded-lg mb-2 flex items-center justify-center border border-slate-100">
-                          <span className="text-slate-300 text-xs font-medium">Tanpa Foto</span>
+                  {items.filter(i => i.category === 'minuman').map(item => {
+                    const isTehTawar = isTehTawarSpecial(item);
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => addToCart(item)}
+                        className="bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full"
+                      >
+                        {item.image ? (
+                          <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
+                        ) : (
+                          <div className="w-full aspect-video bg-slate-50 rounded-lg mb-2 flex items-center justify-center border border-slate-100">
+                            <span className="text-slate-300 text-xs font-medium">Tanpa Foto</span>
+                          </div>
+                        )}
+                        <div className="flex flex-col justify-between flex-1 w-full">
+                          <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
+                          {isTehTawar ? (
+                            <div className="mt-1 flex flex-col gap-0.5">
+                              <span className="text-emerald-700 font-bold text-xs sm:text-sm">
+                                Rp. 2.000 <span className="text-[10px] font-normal text-slate-500">(Panas)</span>
+                              </span>
+                              <span className="text-sky-700 font-bold text-xs sm:text-sm">
+                                Rp. 3.000 <span className="text-[10px] font-normal text-slate-500">(Dingin)</span>
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-emerald-700 font-bold text-xs sm:text-sm mt-1">
+                              Rp. {formatIDR(orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price)}
+                            </span>
+                          )}
                         </div>
-                      )}
-                      <div className="flex flex-col justify-between flex-1 w-full">
-                        <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
-                        <span className="text-emerald-700 font-bold text-xs sm:text-sm mt-1">
-                          Rp. {formatIDR(orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price)}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -833,28 +863,37 @@ export function PosView() {
       {/* Variant Selection Modal */}
       {selectedDrink && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-2xl font-bold text-slate-900 mb-2">Pilih Varian</h3>
-            <p className="text-slate-500 mb-6 font-medium">{selectedDrink.name}</p>
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-1">Pilih Varian</h3>
+            <p className="text-slate-500 mb-5 font-medium text-sm sm:text-base">{selectedDrink.name}</p>
             
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-5">
               <button
+                type="button"
                 onClick={() => addToCart(selectedDrink, 'panas')}
-                className="py-6 px-4 rounded-2xl font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors"
+                className="py-5 px-3 rounded-2xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
               >
-                Panas
+                <span className="text-base sm:text-lg font-bold">Panas</span>
+                <span className="text-xs font-semibold text-amber-800 bg-white/90 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  Rp. {formatIDR(getDrinkPrice(selectedDrink, 'panas'))}
+                </span>
               </button>
               <button
+                type="button"
                 onClick={() => addToCart(selectedDrink, 'dingin')}
-                className="py-6 px-4 rounded-2xl font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors"
+                className="py-5 px-3 rounded-2xl font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
               >
-                Dingin
+                <span className="text-base sm:text-lg font-bold">Dingin / Es</span>
+                <span className="text-xs font-semibold text-sky-800 bg-white/90 px-2.5 py-0.5 rounded-full border border-sky-200">
+                  Rp. {formatIDR(getDrinkPrice(selectedDrink, 'dingin'))}
+                </span>
               </button>
             </div>
 
             <button
+              type="button"
               onClick={() => setSelectedDrink(null)}
-              className="w-full py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+              className="w-full py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm cursor-pointer"
             >
               Batal
             </button>
