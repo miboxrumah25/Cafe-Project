@@ -1,5 +1,12 @@
 import { Timestamp } from 'firebase/firestore';
 
+export type FoodSubCategory = 
+  | 'BUBUR & KUPAT'
+  | 'ANEKA NASI'
+  | 'ANEKA MIE'
+  | 'ANEKA BASO'
+  | 'ANEKA CEMILAN';
+
 export interface CatalogItem {
   id: string;
   name: string;
@@ -7,6 +14,7 @@ export interface CatalogItem {
   grabFoodPrice?: number;
   type: 'sale' | 'purchase';
   category?: 'makanan' | 'minuman';
+  subCategory?: FoodSubCategory | string;
   image?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;

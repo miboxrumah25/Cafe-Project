@@ -46,6 +46,7 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
   const [userFilter, setUserFilter] = useState<string>('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('today');
   const [selectedLog, setSelectedLog] = useState<ActivityLog | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Strict Admin Guard: Kasir cannot access this view
   if (!isAdmin) {
@@ -194,7 +195,8 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
   // Export filtered logs to CSV file for accounting and auditing
   const handleExportCSV = () => {
     if (filteredLogs.length === 0) {
-      alert('Tidak ada log yang dapat diekspor dengan filter saat ini.');
+      setToastMsg('Tidak ada log yang dapat diekspor dengan filter saat ini.');
+      setTimeout(() => setToastMsg(null), 3500);
       return;
     }
 
@@ -312,7 +314,13 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
   };
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto space-y-6 relative">
+      {toastMsg && (
+        <div className="fixed top-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-200 border border-slate-700">
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+          <span className="text-sm font-medium">{toastMsg}</span>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

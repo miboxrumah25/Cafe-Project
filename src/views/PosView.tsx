@@ -7,6 +7,7 @@ import { format } from 'date-fns';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, printKitchenReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
 import { formatIDR, parseIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
+import { FOOD_SUBCATEGORIES, FOOD_CATEGORY_CONFIG, getFoodSubCategory } from '../lib/categories';
 
 export function PosView() {
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -14,6 +15,7 @@ export function PosView() {
   const [loading, setLoading] = useState(true);
   const [logoPrintActive, setLogoPrintActive] = useState<boolean>(() => isPrintLogoEnabled());
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   
   const [showQris, setShowQris] = useState(false);
   const [showCashModal, setShowCashModal] = useState(false);
@@ -26,6 +28,7 @@ export function PosView() {
   const customerInputRef = useRef<HTMLInputElement>(null);
   const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
   const [selectedDrink, setSelectedDrink] = useState<CatalogItem | null>(null);
+  const [pendingOrderType, setPendingOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood' | null>(null);
 
   useEffect(() => {
     const q = query(collection(db, 'catalog'), where('type', '==', 'sale'));
@@ -44,11 +47,9 @@ export function PosView() {
   }, []);
 
   const handleOrderTypeChange = (type: 'dine-in' | 'takeaway' | 'grabfood') => {
+    if (orderType === type) return;
     if (cart.length > 0) {
-      if (window.confirm('Mengganti tipe order akan mengosongkan keranjang. Lanjutkan?')) {
-        setOrderType(type);
-        setCart([]);
-      }
+      setPendingOrderType(type);
     } else {
       setOrderType(type);
     }
@@ -350,6 +351,50 @@ export function PosView() {
           </div>
         </div>
         
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-3 md:mb-5 scrollbar-none">
+          <button
+            onClick={() => setSelectedCategory('ALL')}
+            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              selectedCategory === 'ALL'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            Semua ({items.length})
+          </button>
+          {FOOD_SUBCATEGORIES.map(sub => {
+            const count = items.filter(i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)).length;
+            if (count === 0) return null;
+            const config = FOOD_CATEGORY_CONFIG[sub];
+            return (
+              <button
+                key={sub}
+                onClick={() => setSelectedCategory(sub)}
+                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                  selectedCategory === sub
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                {config ? config.label : sub} ({count})
+              </button>
+            );
+          })}
+          {items.filter(i => i.category === 'minuman').length > 0 && (
+            <button
+              onClick={() => setSelectedCategory('MINUMAN')}
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                selectedCategory === 'MINUMAN'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              Minuman ({items.filter(i => i.category === 'minuman').length})
+            </button>
+          )}
+        </div>
+        
         {loading ? (
           <div className="text-slate-400 animate-pulse text-sm">Memuat menu...</div>
         ) : items.length === 0 ? (
@@ -358,43 +403,60 @@ export function PosView() {
           </div>
         ) : (
           <div className="space-y-6 md:space-y-8">
-            {items.filter(i => i.category === 'makanan' || !i.category).length > 0 && (
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-slate-500"></span>
-                  Makanan
-                </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
-                  {items.filter(i => i.category === 'makanan' || !i.category).map(item => (
-                    <button
-                      key={item.id}
-                      onClick={() => addToCart(item)}
-                      className="bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 hover:border-orange-500 hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full"
-                    >
-                      {item.image ? (
-                        <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
-                      ) : (
-                        <div className="w-full aspect-video bg-slate-50 rounded-lg mb-2 flex items-center justify-center border border-slate-100">
-                          <span className="text-slate-300 text-xs font-medium">Tanpa Foto</span>
-                        </div>
-                      )}
-                      <div className="flex flex-col justify-between flex-1 w-full">
-                        <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
-                        <span className="text-emerald-700 font-bold text-xs sm:text-sm mt-1">
-                          Rp. {formatIDR(orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price)}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Food Subcategories */}
+            {FOOD_SUBCATEGORIES.map(sub => {
+              if (selectedCategory !== 'ALL' && selectedCategory !== sub) return null;
+              const catItems = items.filter(
+                i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)
+              );
+              if (catItems.length === 0) return null;
+              const config = FOOD_CATEGORY_CONFIG[sub] || { label: sub, dot: 'bg-slate-500', hover: 'hover:border-slate-500', countBadge: 'bg-slate-100 text-slate-700' };
 
-            {items.filter(i => i.category === 'minuman').length > 0 && (
+              return (
+                <div key={sub}>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full ${config.dot}`}></span>
+                    {config.label}
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600">
+                      {catItems.length}
+                    </span>
+                  </h2>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
+                    {catItems.map(item => (
+                      <button
+                        key={item.id}
+                        onClick={() => addToCart(item)}
+                        className={`bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 ${config.hover} hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full`}
+                      >
+                        {item.image ? (
+                          <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
+                        ) : (
+                          <div className="w-full aspect-video bg-slate-50 rounded-lg mb-2 flex items-center justify-center border border-slate-100">
+                            <span className="text-slate-300 text-xs font-medium">Tanpa Foto</span>
+                          </div>
+                        )}
+                        <div className="flex flex-col justify-between flex-1 w-full">
+                          <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
+                          <span className="text-emerald-700 font-bold text-xs sm:text-sm mt-1">
+                            Rp. {formatIDR(orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price)}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Minuman Category */}
+            {(selectedCategory === 'ALL' || selectedCategory === 'MINUMAN') && items.filter(i => i.category === 'minuman').length > 0 && (
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-rose-500"></span>
+                  <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-blue-500"></span>
                   Minuman
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600">
+                    {items.filter(i => i.category === 'minuman').length}
+                  </span>
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
                   {items.filter(i => i.category === 'minuman').map(item => {
@@ -1120,6 +1182,40 @@ export function PosView() {
                   Pesanan Baru
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Konfirmasi Ganti Tipe Order */}
+      {pendingOrderType && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-14 h-14 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900 mb-2">Ganti Tipe Order?</h3>
+            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+              Mengganti tipe order akan <strong>mengosongkan keranjang pesanan saat ini</strong>. Apakah Anda yakin ingin melanjutkan?
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingOrderType(null)}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors text-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderType(pendingOrderType);
+                  setCart([]);
+                  setPendingOrderType(null);
+                }}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors text-sm shadow-sm"
+              >
+                Lanjutkan
+              </button>
             </div>
           </div>
         </div>

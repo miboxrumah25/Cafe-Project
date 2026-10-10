@@ -22,6 +22,7 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
   const [password, setPassword] = useState('');
   const [showKasirPassword, setShowKasirPassword] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   
   // Custom modal state for employee deletion (replaces window.confirm)
   const [empToDelete, setEmpToDelete] = useState<Employee | null>(null);
@@ -87,15 +88,16 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!name || !role) return;
 
     if (hasKasirAccess) {
       if (!username.trim()) {
-        alert('Username kasir wajib diisi jika akses kasir diaktifkan!');
+        setFormError('Username kasir wajib diisi jika akses kasir diaktifkan!');
         return;
       }
       if (!password.trim()) {
-        alert('Password kasir wajib diisi jika akses kasir diaktifkan!');
+        setFormError('Password kasir wajib diisi jika akses kasir diaktifkan!');
         return;
       }
     }
@@ -190,6 +192,7 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
     setUsername('');
     setPassword('');
     setShowKasirPassword(false);
+    setFormError(null);
     setEditingId(null);
     setShowForm(false);
     if (fileInputRef.current) {
@@ -233,6 +236,12 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
           </div>
           
           <form onSubmit={handleSave} className="space-y-4">
+            {formError && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 shrink-0 text-rose-500" />
+                <span>{formError}</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Nama Karyawan</label>

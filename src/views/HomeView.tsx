@@ -57,7 +57,8 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
     let totalMenu = catalog.filter(c => c.type === 'sale').length;
 
     transactions.forEach(t => {
-      const txTime = (t.inputDate || t.createdAt).toMillis();
+      const ts = t.inputDate || t.createdAt;
+      const txTime = ts?.toMillis ? ts.toMillis() : (ts?.toDate ? ts.toDate().getTime() : 0);
       
       // Calculate Total Omset (Penjualan)
       if (t.type === 'sale') totalOmset += t.totalAmount;
@@ -92,7 +93,8 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
     }
 
     transactions.forEach(t => {
-      const date = (t.inputDate || t.createdAt).toDate();
+      const ts = t.inputDate || t.createdAt;
+      const date = ts?.toDate ? ts.toDate() : (ts?.toMillis ? new Date(ts.toMillis()) : new Date());
       const key = format(date, 'dd MMM');
       if (dataMap.has(key)) {
         const entry = dataMap.get(key)!;
@@ -105,9 +107,14 @@ export function HomeView({ setTab }: { setTab?: (tab: string) => void }) {
   }, [transactions]);
 
   const recentTransactions = useMemo(() => {
+    const getTime = (t: Transaction) => {
+      const ts = t.inputDate || t.createdAt;
+      return ts?.toMillis ? ts.toMillis() : (ts?.toDate ? ts.toDate().getTime() : 0);
+    };
+
     return [...transactions]
       .filter(t => FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT || t.type !== 'capital_in')
-      .sort((a, b) => (b.inputDate || b.createdAt).toMillis() - (a.inputDate || a.createdAt).toMillis())
+      .sort((a, b) => getTime(b) - getTime(a))
       .slice(0, 5);
   }, [transactions]);
 

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { CatalogItem } from '../types';
+import { CatalogItem, FoodSubCategory } from '../types';
 import { Plus, Edit2, Trash2, X, Check, AlertTriangle } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
+import { FOOD_SUBCATEGORIES, getFoodSubCategory } from '../lib/categories';
 
 export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -18,6 +19,8 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [grabFoodPrice, setGrabFoodPrice] = useState('');
   const [type] = useState<'sale'>('sale');
   const [category, setCategory] = useState<'makanan' | 'minuman'>('makanan');
+  const [subCategory, setSubCategory] = useState<FoodSubCategory>('ANEKA NASI');
+  const [catalogFilter, setCatalogFilter] = useState<string>('ALL');
 
   const [image, setImage] = useState<string>('');
 
@@ -60,34 +63,33 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
     if (!name || isNaN(parsedPrice)) return;
 
     try {
+      const payload: Record<string, any> = {
+        name,
+        price: parsedPrice,
+        ...(grabFoodPrice ? { grabFoodPrice: parsedGrabFoodPrice } : {}),
+        type: 'sale',
+        category,
+        image,
+        updatedAt: serverTimestamp(),
+      };
+      if (category === 'makanan') {
+        payload.subCategory = subCategory;
+      }
+
       if (editingId) {
-        await updateDoc(doc(db, 'catalog', editingId), {
-          name,
-          price: parsedPrice,
-          ...(grabFoodPrice ? { grabFoodPrice: parsedGrabFoodPrice } : {}),
-          type: 'sale',
-          category,
-          image,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'catalog', editingId), payload);
       } else {
         await addDoc(collection(db, 'catalog'), {
-          name,
-          price: parsedPrice,
-          ...(grabFoodPrice ? { grabFoodPrice: parsedGrabFoodPrice } : {}),
-          type: 'sale',
-          category,
-          image,
+          ...payload,
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
         });
       }
 
       logActivity({
         action: editingId ? 'CATALOG_UPDATE' : 'CATALOG_CREATE',
         category: 'katalog',
-        description: `${editingId ? 'Memperbarui' : 'Menambahkan'} menu "${name}" kategori ${category} (Harga: Rp. ${formatIDR(parsedPrice)}${grabFoodPrice ? `, Grab/Gojek: Rp. ${formatIDR(parsedGrabFoodPrice)}` : ''})`,
-        details: { name, category, price: parsedPrice }
+        description: `${editingId ? 'Memperbarui' : 'Menambahkan'} menu "${name}" kategori ${category === 'makanan' ? subCategory : 'Minuman'} (Harga: Rp. ${formatIDR(parsedPrice)}${grabFoodPrice ? `, Grab/Gojek: Rp. ${formatIDR(parsedGrabFoodPrice)}` : ''})`,
+        details: { name, category, subCategory: category === 'makanan' ? subCategory : undefined, price: parsedPrice }
       });
 
       resetForm();
@@ -100,7 +102,11 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
     setName(item.name);
     setPrice(formatIDR(item.price));
     setGrabFoodPrice(item.grabFoodPrice ? formatIDR(item.grabFoodPrice) : '');
-    setCategory(item.category || 'makanan');
+    const cat = item.category || 'makanan';
+    setCategory(cat);
+    if (cat === 'makanan') {
+      setSubCategory((item.subCategory as FoodSubCategory) || getFoodSubCategory(item.name));
+    }
     setImage(item.image || '');
     setEditingId(item.id);
     setShowForm(true);
@@ -134,6 +140,7 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
     setPrice('');
     setGrabFoodPrice('');
     setCategory('makanan');
+    setSubCategory('ANEKA NASI');
     setImage('');
     setEditingId(null);
     setShowForm(false);
@@ -199,7 +206,7 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Kategori</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Kategori Utama</label>
                 <select
                   value={category}
                   onChange={e => setCategory(e.target.value as 'makanan' | 'minuman')}
@@ -209,6 +216,20 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                   <option value="minuman">Minuman</option>
                 </select>
               </div>
+              {category === 'makanan' && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Subkategori Makanan</label>
+                  <select
+                    value={subCategory}
+                    onChange={e => setSubCategory(e.target.value as FoodSubCategory)}
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all bg-white text-sm sm:text-base font-medium text-slate-800"
+                  >
+                    {FOOD_SUBCATEGORIES.map(sub => (
+                      <option key={sub} value={sub}>{sub}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="sm:col-span-2 md:col-span-4">
                 <label className="block text-sm font-medium text-slate-700 mb-1">Foto Menu (Opsional)</label>
                 <div className="flex items-center gap-4">
@@ -236,59 +257,120 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
       )}
 
+      {/* Filter Kategori Menu */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-4 scrollbar-none">
+        <button
+          onClick={() => setCatalogFilter('ALL')}
+          className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            catalogFilter === 'ALL'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          Semua ({items.filter(i => i.type === 'sale').length})
+        </button>
+        {FOOD_SUBCATEGORIES.map(sub => {
+          const count = items.filter(i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)).length;
+          return (
+            <button
+              key={sub}
+              onClick={() => setCatalogFilter(sub)}
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                catalogFilter === sub
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              {sub} ({count})
+            </button>
+          );
+        })}
+        <button
+          onClick={() => setCatalogFilter('MINUMAN')}
+          className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            catalogFilter === 'MINUMAN'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          Minuman ({items.filter(i => i.category === 'minuman').length})
+        </button>
+      </div>
+
       {loading ? (
         <div className="text-center py-12 text-slate-400 animate-pulse">Memuat katalog...</div>
       ) : (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          {items.filter(i => i.type === 'sale').length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-sm">Belum ada item penjualan.</div>
+          {items.filter(i => {
+            if (i.type !== 'sale') return false;
+            if (catalogFilter === 'ALL') return true;
+            if (catalogFilter === 'MINUMAN') return i.category === 'minuman';
+            return (i.category === 'makanan' || !i.category) && (i.subCategory === catalogFilter || getFoodSubCategory(i.name) === catalogFilter);
+          }).length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-sm">Tidak ada menu pada kategori ini.</div>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {items.filter(i => i.type === 'sale').map(item => (
-                <li key={item.id} className="p-4 hover:bg-slate-50 flex items-center justify-between group">
-                  <div className="flex items-center gap-4">
-                    {item.image ? (
-                      <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-white" />
-                    ) : (
-                      <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center">
-                        <span className="text-slate-300 text-[10px] font-medium">No pic</span>
-                      </div>
-                    )}
-                    <div>
-                      <div className="font-medium text-slate-900">
-                        {item.name}
-                        {item.category && (
-                          <span className="ml-2 text-xs font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
-                            {item.category}
-                          </span>
+              {items
+                .filter(i => {
+                  if (i.type !== 'sale') return false;
+                  if (catalogFilter === 'ALL') return true;
+                  if (catalogFilter === 'MINUMAN') return i.category === 'minuman';
+                  return (i.category === 'makanan' || !i.category) && (i.subCategory === catalogFilter || getFoodSubCategory(i.name) === catalogFilter);
+                })
+                .map(item => {
+                  const isFood = item.category === 'makanan' || !item.category;
+                  const itemSub = isFood ? (item.subCategory || getFoodSubCategory(item.name)) : null;
+
+                  return (
+                    <li key={item.id} className="p-4 hover:bg-slate-50 flex items-center justify-between group">
+                      <div className="flex items-center gap-4">
+                        {item.image ? (
+                          <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-white" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center">
+                            <span className="text-slate-300 text-[10px] font-medium">No pic</span>
+                          </div>
                         )}
+                        <div>
+                          <div className="font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
+                            <span>{item.name}</span>
+                            {isFood ? (
+                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/60">
+                                {itemSub}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200/60">
+                                Minuman
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-emerald-600 font-semibold text-sm">
+                            Rp. {formatIDR(item.price)}
+                            {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Online App: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-emerald-600 font-semibold text-sm">
-                        Rp. {formatIDR(item.price)}
-                        {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Online App: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
-                      </div>
-                    </div>
-                  </div>
-                  {isAdmin && (
-                    <div className="flex gap-2 opacity-100 transition-opacity">
-                      <button 
-                        onClick={() => handleEdit(item)} 
-                        title="Edit Menu"
-                        className="p-2 text-slate-500 hover:text-amber-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-amber-50 active:scale-95"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button 
-                        onClick={() => promptDelete(item)} 
-                        title="Hapus Menu"
-                        className="p-2 text-slate-500 hover:text-rose-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-rose-50 active:scale-95"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
+                      {isAdmin && (
+                        <div className="flex gap-2 opacity-100 transition-opacity">
+                          <button 
+                            onClick={() => handleEdit(item)} 
+                            title="Edit Menu"
+                            className="p-2 text-slate-500 hover:text-amber-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-amber-50 active:scale-95"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button 
+                            onClick={() => promptDelete(item)} 
+                            title="Hapus Menu"
+                            className="p-2 text-slate-500 hover:text-rose-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-rose-50 active:scale-95"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
             </ul>
           )}
         </div>
