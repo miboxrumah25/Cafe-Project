@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Employee } from '../types';
-import { Users, Plus, Edit2, Trash2, X, Check, Image as ImageIcon, Phone, DollarSign, ShoppingCart, KeyRound, Lock, Eye, EyeOff } from 'lucide-react';
+import { Users, Plus, Edit2, Trash2, X, Check, Image as ImageIcon, Phone, DollarSign, ShoppingCart, KeyRound, Lock, Eye, EyeOff, AlertTriangle } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
 
@@ -23,6 +23,10 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
   const [showKasirPassword, setShowKasirPassword] = useState(false);
   const [processing, setProcessing] = useState(false);
   
+  // Custom modal state for employee deletion (replaces window.confirm)
+  const [empToDelete, setEmpToDelete] = useState<Employee | null>(null);
+  const [deletingEmp, setDeletingEmp] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -153,19 +157,26 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
     setShowForm(true);
   };
 
-  const handleDelete = async (id: string) => {
-    const targetEmp = employees.find(e => e.id === id);
-    if (!window.confirm('Apakah Anda yakin ingin menghapus karyawan ini? Akun kasir yang terhubung juga akan dihapus.')) return;
+  const promptDelete = (item: Employee) => {
+    setEmpToDelete(item);
+  };
+
+  const confirmDelete = async () => {
+    if (!empToDelete) return;
+    setDeletingEmp(true);
     try {
-      await deleteDoc(doc(db, 'employees', id));
+      await deleteDoc(doc(db, 'employees', empToDelete.id));
       logActivity({
         action: 'EMPLOYEE_DELETE',
         category: 'karyawan',
-        description: `Menghapus karyawan: "${targetEmp?.name || id}" (Posisi: ${targetEmp?.role || '-'})`,
-        details: { name: targetEmp?.name, role: targetEmp?.role }
+        description: `Menghapus karyawan: "${empToDelete.name || empToDelete.id}" (Posisi: ${empToDelete.role || '-'})`,
+        details: { name: empToDelete.name, role: empToDelete.role }
       });
+      setEmpToDelete(null);
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, 'employees');
+      handleFirestoreError(error, OperationType.DELETE, `employees/${empToDelete.id}`);
+    } finally {
+      setDeletingEmp(false);
     }
   };
 
@@ -383,10 +394,18 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
                     </div>
                   </div>
                   <div className="flex gap-1">
-                    <button onClick={() => handleEdit(employee)} className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-slate-50 transition-colors">
+                    <button 
+                      onClick={() => handleEdit(employee)} 
+                      title="Edit Karyawan"
+                      className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    <button onClick={() => handleDelete(employee.id)} className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-50 transition-colors">
+                    <button 
+                      onClick={() => promptDelete(employee)} 
+                      title="Hapus Karyawan"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -441,6 +460,39 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Karyawan (In-app) */}
+      {empToDelete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Karyawan?</h3>
+            <p className="text-slate-600 mb-6 text-sm">
+              Apakah Anda yakin ingin menghapus data karyawan <strong className="text-slate-900 font-bold">"{empToDelete.name}"</strong>? Akun login kasir yang terhubung juga akan dinonaktifkan.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={deletingEmp}
+                onClick={() => setEmpToDelete(null)}
+                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingEmp}
+                onClick={confirmDelete}
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+              >
+                {deletingEmp ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

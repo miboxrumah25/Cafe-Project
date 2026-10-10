@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem } from '../types';
-import { Plus, Edit2, Trash2, X, Check } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Check, AlertTriangle } from 'lucide-react';
 import { formatIDR, parseIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
 
@@ -20,6 +20,10 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [category, setCategory] = useState<'makanan' | 'minuman'>('makanan');
 
   const [image, setImage] = useState<string>('');
+
+  // Item to delete for custom modal (avoids window.confirm blocking or failure in iframes)
+  const [itemToDelete, setItemToDelete] = useState<CatalogItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const q = query(collection(db, 'catalog'));
@@ -102,19 +106,26 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
     setShowForm(true);
   };
 
-  const handleDelete = async (id: string) => {
-    const targetItem = items.find(i => i.id === id);
-    if (!window.confirm('Hapus barang ini dari katalog?')) return;
+  const promptDelete = (item: CatalogItem) => {
+    setItemToDelete(item);
+  };
+
+  const confirmDelete = async () => {
+    if (!itemToDelete) return;
+    setDeleting(true);
     try {
-      await deleteDoc(doc(db, 'catalog', id));
+      await deleteDoc(doc(db, 'catalog', itemToDelete.id));
       logActivity({
         action: 'CATALOG_DELETE',
         category: 'katalog',
-        description: `Menghapus menu "${targetItem?.name || id}" dari katalog`,
-        details: { name: targetItem?.name }
+        description: `Menghapus menu "${itemToDelete.name || itemToDelete.id}" dari katalog`,
+        details: { name: itemToDelete.name }
       });
+      setItemToDelete(null);
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `catalog/${id}`);
+      handleFirestoreError(error, OperationType.DELETE, `catalog/${itemToDelete.id}`);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -260,10 +271,18 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                   </div>
                   {isAdmin && (
                     <div className="flex gap-2 opacity-100 transition-opacity">
-                      <button onClick={() => handleEdit(item)} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-200 shadow-sm">
+                      <button 
+                        onClick={() => handleEdit(item)} 
+                        title="Edit Menu"
+                        className="p-2 text-slate-500 hover:text-amber-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-amber-50 active:scale-95"
+                      >
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDelete(item.id)} className="p-2 text-slate-400 hover:text-rose-600 bg-white rounded-lg border border-slate-200 shadow-sm">
+                      <button 
+                        onClick={() => promptDelete(item)} 
+                        title="Hapus Menu"
+                        className="p-2 text-slate-500 hover:text-rose-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-rose-50 active:scale-95"
+                      >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -272,6 +291,39 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Menu (In-app, tanpa blokir popup browser/iframe) */}
+      {itemToDelete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Menu?</h3>
+            <p className="text-slate-600 mb-6 text-sm">
+              Apakah Anda yakin ingin menghapus menu <strong className="text-slate-900 font-bold">"{itemToDelete.name}"</strong> dari katalog? Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setItemToDelete(null)}
+                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDelete}
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+              >
+                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

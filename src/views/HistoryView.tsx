@@ -3,7 +3,7 @@ import { collection, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem } from '../types';
 import { format, subDays, isValid } from 'date-fns';
-import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw } from 'lucide-react';
+import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle } from 'lucide-react';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
@@ -19,6 +19,10 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [viewingTx, setViewingTx] = useState<Transaction | null>(null);
   const [viewingKitchenTx, setViewingKitchenTx] = useState<Transaction | null>(null);
   
+  // Modal state for deleting transaction (avoids window.confirm)
+  const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
+  const [deletingTx, setDeletingTx] = useState(false);
+
   // Date filtering state - defaults to today so cashier immediately sees today's orders
   const todayStr = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
   const yesterdayStr = useMemo(() => format(subDays(new Date(), 1), 'yyyy-MM-dd'), []);
@@ -170,25 +174,31 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     }
   };
 
-  const deleteTx = async (txId: string) => {
+  const promptDeleteTx = (t: Transaction) => {
     if (!isAdmin) return;
-    const targetTx = transactions.find(t => t.id === txId);
-    if (window.confirm('Apakah Anda yakin ingin menghapus transaksi ini secara permanen?')) {
-      try {
-        await deleteDoc(doc(db, 'transactions', txId));
-        logActivity({
-          action: 'TRANSACTION_DELETE',
-          category: 'transaksi',
-          description: `Menghapus transaksi ${targetTx?.orderNumber || txId} senilai Rp. ${formatIDR(targetTx?.totalAmount || 0)} a.n. ${targetTx?.customerName || 'Pelanggan'}`,
-          details: {
-            orderNumber: targetTx?.orderNumber,
-            totalAmount: targetTx?.totalAmount,
-            customerName: targetTx?.customerName
-          }
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, 'transactions');
-      }
+    setTxToDelete(t);
+  };
+
+  const confirmDeleteTx = async () => {
+    if (!isAdmin || !txToDelete) return;
+    setDeletingTx(true);
+    try {
+      await deleteDoc(doc(db, 'transactions', txToDelete.id!));
+      logActivity({
+        action: 'TRANSACTION_DELETE',
+        category: 'transaksi',
+        description: `Menghapus transaksi ${txToDelete.orderNumber || txToDelete.id} senilai Rp. ${formatIDR(txToDelete.totalAmount || 0)} a.n. ${txToDelete.customerName || 'Pelanggan'}`,
+        details: {
+          orderNumber: txToDelete.orderNumber,
+          totalAmount: txToDelete.totalAmount,
+          customerName: txToDelete.customerName
+        }
+      });
+      setTxToDelete(null);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'transactions');
+    } finally {
+      setDeletingTx(false);
     }
   };
 
@@ -621,7 +631,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                           <span className="hidden sm:inline">Edit</span>
                         </button>
                         <button
-                          onClick={() => deleteTx(t.id!)}
+                          onClick={() => promptDeleteTx(t)}
                           className="flex items-center gap-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
                           title="Hapus Transaksi (Admin)"
                         >
@@ -962,6 +972,39 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 transition-colors"
               >
                 {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Transaction Confirmation Modal (In-app) */}
+      {txToDelete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Transaksi?</h3>
+            <p className="text-slate-600 mb-6 text-sm">
+              Apakah Anda yakin ingin menghapus transaksi <strong className="text-slate-900 font-bold">{txToDelete.orderNumber || txToDelete.id}</strong> senilai <strong className="text-emerald-600 font-bold">Rp. {formatIDR(txToDelete.totalAmount)}</strong> secara permanen?
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={deletingTx}
+                onClick={() => setTxToDelete(null)}
+                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingTx}
+                onClick={confirmDeleteTx}
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+              >
+                {deletingTx ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
             </div>
           </div>
