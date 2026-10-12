@@ -3,6 +3,7 @@ import { AppUser } from '../types';
 import { getSelectableUsers, setActiveUser, initDefaultAdmins } from '../lib/auth';
 import { logActivity } from '../lib/logger';
 import { ShieldCheck, UserCheck, KeyRound, Eye, EyeOff, Coffee, ArrowLeft, LogIn, AlertCircle } from 'lucide-react';
+import { PwaInstallButton } from './PwaComponents';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: AppUser) => void;
@@ -288,8 +289,9 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 text-center text-xs text-slate-400">
-          Kedai Cle and Gema &bull; Sistem POS & Manajemen Kafe
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <span>Kedai Cle and Gema &bull; Sistem POS & Manajemen Kafe</span>
+          <PwaInstallButton />
         </div>
       </div>
     </div>

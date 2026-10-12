@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isSuperAdminFerdy } from '../lib/auth';
+import { PwaInstallButton } from './PwaComponents';
 
 interface SidebarProps {
   currentTab: string;
@@ -121,6 +122,9 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout, onOpenReset
             <LogOut className="w-4 h-4" />
           </button>
         </div>
+
+        {/* PWA Install Button */}
+        <PwaInstallButton className="w-full" />
 
         {/* Special Super Admin Reset Button - EXCLUSIVE for Ferdy Agusta */}
         {isFerdy && (

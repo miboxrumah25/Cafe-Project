@@ -11,6 +11,7 @@ import { HistoryView } from './views/HistoryView';
 import { TransactionsView } from './views/TransactionsView';
 import { LogsView } from './views/LogsView';
 import { ResetDataModal } from './components/ResetDataModal';
+import { PwaUpdatePrompt } from './components/PwaComponents';
 import { AppUser } from './types';
 import { getActiveUser, setActiveUser } from './lib/auth';
 
@@ -95,6 +96,8 @@ export default function App() {
         onClose={() => setIsResetModalOpen(false)}
         currentUser={currentUser}
       />
+      {/* PWA Update Banner */}
+      <PwaUpdatePrompt />
     </div>
   );
 }
