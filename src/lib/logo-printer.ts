@@ -5,12 +5,7 @@ let cachedLogoDataUrl: string | null = null;
 let pendingPromise: Promise<{ escpos: Uint8Array | null; dataUrl: string | null }> | null = null;
 
 export function isPrintLogoEnabled(): boolean {
-  try {
-    const val = localStorage.getItem('pos_print_logo');
-    return val !== 'false'; // Default enabled
-  } catch {
-    return true;
-  }
+  return false;
 }
 
 export function setPrintLogoEnabled(enabled: boolean): void {

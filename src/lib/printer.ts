@@ -7,7 +7,7 @@ export { isPrintLogoEnabled, setPrintLogoEnabled, getLogoData };
 export const CAFE_INFO = {
   name: 'KEDAI CLE AND GEMA',
   tagline: 'Masakan Penuh Cinta',
-  address: 'Dusun Wagir 1 RT 010/ RW 00. Desa Bengle. Kecamatan Majalaya. Karawang. Jawa Barat.',
+  address: 'Ruko Taman Mahoni Mas\nDusun Wagir 1 RT 010 / RW 004.\nDesa Bengle. Kec Majalaya.\nKarawang. Jawa Barat',
   wifiUser: 'Kedai Cle and Gema',
   wifiPass: 'datanglagiya',
 };
@@ -15,7 +15,13 @@ export const CAFE_INFO = {
 export function getCafeAddress(): string {
   try {
     const saved = localStorage.getItem('cafe_address');
-    if (saved && saved !== 'Jl. Utama Kedai Cle & Gema No. 25') {
+    if (
+      saved &&
+      saved !== 'Jl. Utama Kedai Cle & Gema No. 25' &&
+      !saved.includes('RT 010/ RW 00') &&
+      !saved.includes('RT 010 / RW 00.') &&
+      !saved.includes('Kecamatan Majalaya')
+    ) {
       return saved;
     }
     return CAFE_INFO.address;
@@ -162,35 +168,13 @@ export async function printReceiptBrowser(transaction: Transaction) {
     `;
   }).join('');
 
-  const logoEnabled = isPrintLogoEnabled();
-  let logoHeaderHtml = '';
-
-  if (logoEnabled) {
-    let logoSrc = '/logo.jpeg';
-    try {
-      const logoData = await getLogoData();
-      if (logoData.dataUrl) {
-        logoSrc = logoData.dataUrl;
-      }
-    } catch {
-      logoSrc = '/logo.jpeg';
-    }
-
-    logoHeaderHtml = `
-      <div class="text-center" style="margin-bottom: 4px;">
-        <img src="${logoSrc}" alt="Logo Kedai Cle & Gema" class="logo" />
-        <div style="font-size: 11px; color: #000; line-height: 1.2; margin-top: 4px;">${getCafeAddress()}</div>
-      </div>
-    `;
-  } else {
-    logoHeaderHtml = `
-      <div class="text-center">
-        <h2 style="margin: 0; font-size: 16px; font-weight: bold; color: #000;">KEDAI CLE AND GEMA</h2>
-        <div style="font-size: 12px; margin-bottom: 2px; color: #000;">Masakan Penuh Cinta</div>
-        <div style="font-size: 11px; color: #000; line-height: 1.2;">${getCafeAddress()}</div>
-      </div>
-    `;
-  }
+  const logoHeaderHtml = `
+    <div class="text-center">
+      <h2 style="margin: 0; font-size: 16px; font-weight: bold; color: #000;">KEDAI CLE AND GEMA</h2>
+      <div style="font-size: 12px; margin-bottom: 2px; color: #000;">Masakan Penuh Cinta</div>
+      <div style="font-size: 11px; color: #000; line-height: 1.3; white-space: pre-line;">${getCafeAddress()}</div>
+    </div>
+  `;
 
   const html = `
     <!DOCTYPE html>
@@ -286,25 +270,414 @@ const getOrderTypeLabel = (type?: string) => {
   return 'Makan di Tempat';
 };
 
-export async function printReceipt(transaction: Transaction) {
-  if (!('bluetooth' in navigator)) {
+// ESC/POS Cash Drawer kick commands (Pin 2 and Pin 5)
+export const ESCPOS_DRAWER_KICK = new Uint8Array([
+  0x1b, 0x70, 0x00, 0x19, 0xfa, // ESC p 0 25 250 (Pin 2)
+  0x1b, 0x70, 0x01, 0x19, 0xfa, // ESC p 1 25 250 (Pin 5)
+]);
+
+const SAVED_PRINTER_ID_KEY = 'cle_pos_bluetooth_printer_id';
+const SAVED_PRINTER_NAME_KEY = 'cle_pos_bluetooth_printer_name';
+
+let activeBluetoothDevice: any = null;
+let activeGattServer: any = null;
+let activeCharacteristic: any = null;
+const printerListeners: Array<(status: PrinterStatus) => void> = [];
+
+export interface PrinterStatus {
+  isSupported: boolean;
+  isConnected: boolean;
+  isPaired: boolean;
+  deviceName: string | null;
+}
+
+export function isBluetoothSupported(): boolean {
+  return typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+}
+
+export function getSavedPrinterName(): string | null {
+  try {
+    return localStorage.getItem(SAVED_PRINTER_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getPrinterStatus(): PrinterStatus {
+  const isSupported = isBluetoothSupported();
+  const savedName = getSavedPrinterName();
+  const isConnected = !!(activeBluetoothDevice?.gatt?.connected && activeCharacteristic);
+  const isPaired = !!(savedName || activeBluetoothDevice);
+  const deviceName = activeBluetoothDevice?.name || savedName || null;
+
+  return {
+    isSupported,
+    isConnected,
+    isPaired,
+    deviceName,
+  };
+}
+
+export function subscribePrinterStatus(listener: (status: PrinterStatus) => void): () => void {
+  printerListeners.push(listener);
+  listener(getPrinterStatus());
+  return () => {
+    const idx = printerListeners.indexOf(listener);
+    if (idx > -1) printerListeners.splice(idx, 1);
+  };
+}
+
+function notifyPrinterStatusListeners(): void {
+  const status = getPrinterStatus();
+  printerListeners.forEach((l) => {
+    try {
+      l(status);
+    } catch (e) {
+      console.warn('Printer listener error', e);
+    }
+  });
+}
+
+function attachDeviceListeners(device: any) {
+  if (!device) return;
+  device.removeEventListener?.('gattserverdisconnected', onDeviceDisconnected);
+  device.addEventListener?.('gattserverdisconnected', onDeviceDisconnected);
+}
+
+function onDeviceDisconnected() {
+  console.log('Bluetooth thermal printer disconnected');
+  activeGattServer = null;
+  activeCharacteristic = null;
+  notifyPrinterStatusListeners();
+}
+
+async function findPrinterCharacteristic(server: any): Promise<any> {
+  const serviceUuids = [
+    '000018f0-0000-1000-8000-00805f9b34fb',
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+    '0000e0ff-0000-1000-8000-00805f9b34fb'
+  ];
+
+  for (const uuid of serviceUuids) {
+    try {
+      const service = await server.getPrimaryService(uuid);
+      if (service) {
+        try {
+          const chars = await service.getCharacteristics();
+          for (const char of chars) {
+            if (char.properties.write || char.properties.writeWithoutResponse) {
+              return char;
+            }
+          }
+        } catch {
+          try {
+            const char = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb');
+            if (char) return char;
+          } catch {}
+          try {
+            const char = await service.getCharacteristic('49535343-8841-43f4-a8d4-ecbe34729bb3');
+            if (char) return char;
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  // Fallback: try getPrimaryServices()
+  try {
+    const services = await server.getPrimaryServices();
+    for (const service of services) {
+      try {
+        const chars = await service.getCharacteristics();
+        for (const char of chars) {
+          if (char.properties.write || char.properties.writeWithoutResponse) {
+            return char;
+          }
+        }
+      } catch {}
+    }
+  } catch (err) {
+    console.warn('getPrimaryServices fallback failed', err);
+  }
+
+  throw new Error('Tidak ditemukan layanan print / characteristic writable pada perangkat Bluetooth.');
+}
+
+/**
+ * Mendapatkan printer yang sudah terhubung atau tersimpan tanpa perlu pilih Bluetooth berulang kali.
+ * Prompt pemilih Bluetooth hanya muncul pada kali pertama pairing atau saat diminta user.
+ */
+export async function getConnectedOrSavedPrinter(forcePicker: boolean = false): Promise<any> {
+  if (!isBluetoothSupported()) {
+    throw new Error('Web Bluetooth tidak didukung pada browser ini.');
+  }
+
+  // 1. Jika characteristic dan GATT server aktif, pakai langsung (0 delay, tanpa pop-up)
+  if (!forcePicker && activeCharacteristic && activeBluetoothDevice?.gatt?.connected) {
+    return activeCharacteristic;
+  }
+
+  // 2. Jika ada referensi device di memori tapi koneksi terputus sementara, sambungkan ulang secara otomatis (tanpa dialog)
+  if (!forcePicker && activeBluetoothDevice?.gatt) {
+    try {
+      attachDeviceListeners(activeBluetoothDevice);
+      const server = await activeBluetoothDevice.gatt.connect();
+      activeGattServer = server;
+      const char = await findPrinterCharacteristic(server);
+      activeCharacteristic = char;
+      notifyPrinterStatusListeners();
+      return char;
+    } catch (err) {
+      console.warn('Silent reconnect ke printer di memori gagal:', err);
+    }
+  }
+
+  // 3. Jika didukung oleh Chrome (getDevices API), ambil perangkat yang sudah diizinkan sebelumnya (tanpa dialog)
+  if (!forcePicker && typeof (navigator as any).bluetooth.getDevices === 'function') {
+    try {
+      const devices = await (navigator as any).bluetooth.getDevices();
+      if (devices && devices.length > 0) {
+        const savedId = localStorage.getItem(SAVED_PRINTER_ID_KEY);
+        const matched = (savedId ? devices.find((d: any) => d.id === savedId) : null) || devices[0];
+        if (matched && matched.gatt) {
+          attachDeviceListeners(matched);
+          activeBluetoothDevice = matched;
+          const server = await matched.gatt.connect();
+          activeGattServer = server;
+          const char = await findPrinterCharacteristic(server);
+          activeCharacteristic = char;
+          localStorage.setItem(SAVED_PRINTER_ID_KEY, matched.id);
+          localStorage.setItem(SAVED_PRINTER_NAME_KEY, matched.name || 'Printer Bluetooth');
+          notifyPrinterStatusListeners();
+          return char;
+        }
+      }
+    } catch (err) {
+      console.warn('Auto-reconnect via getDevices gagal:', err);
+    }
+  }
+
+  // 4. Jika belum ada printer tersimpan atau diminta pairing baru: buka pop-up pemilihan perangkat (Hanya 1x di awal)
+  const optionalServices = [
+    '000018f0-0000-1000-8000-00805f9b34fb',
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+    '0000e0ff-0000-1000-8000-00805f9b34fb'
+  ];
+
+  let device: any;
+  try {
+    device = await (navigator as any).bluetooth.requestDevice({
+      filters: [{ services: ['000018f0-0000-1000-8000-00805f9b34fb'] }],
+      optionalServices
+    });
+  } catch (filterErr: any) {
+    if (isUserCancellation(filterErr)) throw filterErr;
+    // Fallback: izinkan pilih dari semua perangkat Bluetooth jika filter tidak menangkap
+    device = await (navigator as any).bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices
+    });
+  }
+
+  if (!device.gatt) throw new Error('Device does not support GATT');
+  attachDeviceListeners(device);
+  activeBluetoothDevice = device;
+  const server = await device.gatt.connect();
+  activeGattServer = server;
+  const char = await findPrinterCharacteristic(server);
+  activeCharacteristic = char;
+
+  try {
+    localStorage.setItem(SAVED_PRINTER_ID_KEY, device.id);
+    localStorage.setItem(SAVED_PRINTER_NAME_KEY, device.name || 'Printer Bluetooth');
+  } catch {}
+
+  notifyPrinterStatusListeners();
+  return char;
+}
+
+export function disconnectBluetoothPrinter(): void {
+  try {
+    if (activeBluetoothDevice?.gatt?.connected) {
+      activeBluetoothDevice.gatt.disconnect();
+    }
+  } catch (e) {
+    console.warn('Disconnect error:', e);
+  }
+  activeBluetoothDevice = null;
+  activeGattServer = null;
+  activeCharacteristic = null;
+  try {
+    localStorage.removeItem(SAVED_PRINTER_ID_KEY);
+    localStorage.removeItem(SAVED_PRINTER_NAME_KEY);
+  } catch {}
+  notifyPrinterStatusListeners();
+}
+
+export async function pairBluetoothPrinter(forceChooser: boolean = true): Promise<{ success: boolean; message: string; name?: string }> {
+  try {
+    await getConnectedOrSavedPrinter(forceChooser);
+    const name = activeBluetoothDevice?.name || getSavedPrinterName() || 'Printer Bluetooth';
+    return {
+      success: true,
+      message: `Printer Bluetooth "${name}" berhasil terhubung dan siap cetak otomatis!`,
+      name
+    };
+  } catch (err: any) {
+    if (isUserCancellation(err)) {
+      return { success: false, message: 'Pemilihan printer dibatalkan.' };
+    }
+    return {
+      success: false,
+      message: `Gagal menghubungkan printer: ${err.message || 'Periksa Bluetooth dan nyalakan printer.'}`
+    };
+  }
+}
+
+export async function sendEscPosToBluetooth(data: Uint8Array, forcePicker: boolean = false): Promise<boolean> {
+  const tryWrite = async (char: any) => {
+    const chunkSize = 64;
+    for (let i = 0; i < data.length; i += chunkSize) {
+      const chunk = data.slice(i, i + chunkSize);
+      try {
+        if ('writeValueWithResponse' in char) {
+          await char.writeValueWithResponse(chunk);
+        } else {
+          await char.writeValue(chunk);
+        }
+      } catch {
+        await char.writeValue(chunk);
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
+
+  try {
+    const char = await getConnectedOrSavedPrinter(forcePicker);
+    await tryWrite(char);
+    return true;
+  } catch (firstErr: any) {
+    if (isUserCancellation(firstErr)) throw firstErr;
+    console.warn('Koneksi Bluetooth terputus, mencoba auto-reconnect 1x...', firstErr);
+
+    activeCharacteristic = null;
+    activeGattServer = null;
+
+    try {
+      const newChar = await getConnectedOrSavedPrinter(false);
+      await tryWrite(newChar);
+      return true;
+    } catch (secondErr: any) {
+      console.error('Pengiriman data Bluetooth gagal:', secondErr);
+      throw secondErr;
+    }
+  }
+}
+
+export async function testPrintReceipt(): Promise<{ success: boolean; message: string }> {
+  const encoder = new TextEncoder();
+  const initCmd = new Uint8Array([0x1b, 0x40]);
+  const alignCenter = new Uint8Array([0x1b, 0x61, 0x01]);
+  const alignLeft = new Uint8Array([0x1b, 0x61, 0x00]);
+  const boldOn = new Uint8Array([0x1b, 0x45, 0x01]);
+  const boldOff = new Uint8Array([0x1b, 0x45, 0x00]);
+
+  let printData = new Uint8Array(0);
+  const append = (data: Uint8Array) => {
+    const newData = new Uint8Array(printData.length + data.length);
+    newData.set(printData);
+    newData.set(data, printData.length);
+    printData = newData;
+  };
+
+  append(initCmd);
+  append(alignCenter);
+  append(boldOn);
+  append(encoder.encode('================================\n'));
+  append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
+  append(boldOff);
+  append(encoder.encode('   TES KONEKSI PRINTER POS      \n'));
+  append(encoder.encode('================================\n\n'));
+  append(alignLeft);
+  append(encoder.encode(`Status: TERHUBUNG & AUTO-PRINT AKTIF\n`));
+  append(encoder.encode(`Waktu : ${new Date().toLocaleString('id-ID')}\n`));
+  append(encoder.encode(`Device: ${activeBluetoothDevice?.name || getSavedPrinterName() || 'Thermal Printer'}\n\n`));
+  append(alignCenter);
+  append(boldOn);
+  append(encoder.encode('SIAP CETAK STRUK OTOMATIS!\n\n\n\n'));
+  append(boldOff);
+
+  try {
+    await sendEscPosToBluetooth(printData);
+    return { success: true, message: 'Tes cetak struk berhasil dikirim ke printer!' };
+  } catch (err: any) {
+    if (isUserCancellation(err)) return { success: false, message: 'Tes cetak dibatalkan.' };
+    return { success: false, message: `Tes cetak gagal: ${err.message || 'Periksa koneksi printer'}` };
+  }
+}
+
+export async function openCashDrawer(): Promise<{ success: boolean; message: string }> {
+  // 1. Coba via Web Bluetooth (menggunakan koneksi tersimpan/otomatis tanpa dialog ulang)
+  if (isBluetoothSupported()) {
+    try {
+      const kickData = new Uint8Array([
+        0x1b, 0x40, // ESC @ (Init)
+        0x1b, 0x70, 0x00, 0x19, 0xfa, // Kick Pin 2
+        0x1b, 0x70, 0x01, 0x19, 0xfa, // Kick Pin 5
+        0x07 // BEL
+      ]);
+
+      await sendEscPosToBluetooth(kickData);
+      const name = getSavedPrinterName() || 'Printer Bluetooth';
+      return { success: true, message: `Laci kasir berhasil dibuka (${name})!` };
+    } catch (err: any) {
+      if (isUserCancellation(err)) {
+        return { success: false, message: 'Buka laci dibatalkan.' };
+      }
+      console.warn('Bluetooth open drawer error:', err);
+    }
+  }
+
+  // 2. Coba Web Serial untuk printer thermal USB COM
+  if ('serial' in (navigator as any)) {
+    try {
+      const port = await (navigator as any).serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      const writer = port.writable.getWriter();
+      const kickData = new Uint8Array([
+        0x1b, 0x40,
+        0x1b, 0x70, 0x00, 0x19, 0xfa,
+        0x1b, 0x70, 0x01, 0x19, 0xfa,
+      ]);
+      await writer.write(kickData);
+      writer.releaseLock();
+      await port.close();
+      return { success: true, message: 'Laci kasir berhasil dibuka (USB Serial)!' };
+    } catch (err: any) {
+      if (isUserCancellation(err)) {
+        return { success: false, message: 'Buka laci dibatalkan.' };
+      }
+      console.warn('Serial open drawer error:', err);
+    }
+  }
+
+  // 3. Fallback info
+  return {
+    success: false,
+    message: 'Printer thermal tidak terdeteksi via Bluetooth/USB Serial. Jika menggunakan driver Windows USB, aktifkan opsi Cash Drawer di Device Settings printer.'
+  };
+}
+
+export async function printReceipt(transaction: Transaction, triggerDrawerKick: boolean = true): Promise<boolean> {
+  if (!isBluetoothSupported()) {
     // Fallback to browser print if bluetooth is unsupported
     printReceiptBrowser(transaction);
     return true;
   }
 
   try {
-    const device = await (navigator as any).bluetooth.requestDevice({
-      filters: [{ services: ['000018f0-0000-1000-8000-00805f9b34fb'] }],
-      optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb'] // common thermal printer service UUID
-    });
-
-    if (!device.gatt) throw new Error('Device does not support GATT');
-    
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService('000018f0-0000-1000-8000-00805f9b34fb');
-    const characteristic = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb'); // common characteristic
-
     const encoder = new TextEncoder();
     
     // ESC/POS initialization
@@ -324,34 +697,19 @@ export async function printReceipt(transaction: Transaction) {
 
     append(initCmd);
 
-    const logoEnabled = isPrintLogoEnabled();
-    let logoBytes: Uint8Array | null = null;
-    if (logoEnabled) {
-      try {
-        const logoData = await getLogoData();
-        logoBytes = logoData.escpos;
-      } catch (err) {
-        console.warn('Could not load logo bitmap for thermal print', err);
-      }
+    // Buka cash drawer otomatis HANYA jika pembayaran TUNAI (cash) dan triggerDrawerKick aktif
+    if (triggerDrawerKick && transaction.paymentMethod === 'cash') {
+      append(ESCPOS_DRAWER_KICK);
     }
 
-    if (logoBytes && logoBytes.length > 0) {
-      append(alignCenter);
-      append(logoBytes);
-      append(encoder.encode('\n'));
-      append(alignCenter);
-      append(encoder.encode(`${getCafeAddress()}\n`));
-      append(encoder.encode('================================\n\n'));
-    } else {
-      append(alignCenter);
-      append(boldOn);
-      append(encoder.encode('================================\n'));
-      append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
-      append(boldOff);
-      append(encoder.encode('      Masakan Penuh Cinta       \n'));
-      append(encoder.encode(`${getCafeAddress()}\n`));
-      append(encoder.encode('================================\n\n'));
-    }
+    append(alignCenter);
+    append(boldOn);
+    append(encoder.encode('================================\n'));
+    append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
+    append(boldOff);
+    append(encoder.encode('      Masakan Penuh Cinta       \n'));
+    append(encoder.encode(`${getCafeAddress()}\n`));
+    append(encoder.encode('================================\n\n'));
     append(alignLeft);
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
@@ -403,26 +761,14 @@ export async function printReceipt(transaction: Transaction) {
     append(encoder.encode('Datang Lagi Ya!\n\n\n\n'));
     append(boldOff);
 
-    // Send in safe BLE chunks of 64 bytes with 35ms pacing delay to prevent buffer drop
-    const chunkSize = 64;
-    for (let i = 0; i < printData.length; i += chunkSize) {
-      const chunk = printData.slice(i, i + chunkSize);
-      try {
-        if ('writeValueWithResponse' in characteristic) {
-          await characteristic.writeValueWithResponse(chunk);
-        } else {
-          await characteristic.writeValue(chunk);
-        }
-      } catch {
-        await characteristic.writeValue(chunk);
-      }
-      await new Promise(resolve => setTimeout(resolve, 35));
-    }
-    
-    device.gatt.disconnect();
+    // Kirim langsung via koneksi Bluetooth tanpa memutuskan koneksi
+    await sendEscPosToBluetooth(printData);
     return true;
   } catch (error: any) {
-    console.warn('Bluetooth print failed or cancelled, falling back to browser print', error);
+    if (isUserCancellation(error)) {
+      return false;
+    }
+    console.warn('Bluetooth print failed, falling back to browser print', error);
     try {
       printReceiptBrowser(transaction);
       return true;
@@ -507,25 +853,14 @@ export function printKitchenReceiptBrowser(transaction: Transaction) {
   printHtmlDoc(html);
 }
 
-export async function printKitchenReceipt(transaction: Transaction) {
-  if (!('bluetooth' in navigator)) {
+export async function printKitchenReceipt(transaction: Transaction): Promise<boolean> {
+  if (!isBluetoothSupported()) {
     // Fallback to browser print if bluetooth is unsupported
     printKitchenReceiptBrowser(transaction);
     return true;
   }
 
   try {
-    const device = await (navigator as any).bluetooth.requestDevice({
-      filters: [{ services: ['000018f0-0000-1000-8000-00805f9b34fb'] }],
-      optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
-    });
-
-    if (!device.gatt) throw new Error('Device does not support GATT');
-    
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService('000018f0-0000-1000-8000-00805f9b34fb');
-    const characteristic = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb');
-
     const encoder = new TextEncoder();
     
     const initCmd = new Uint8Array([0x1b, 0x40]);
@@ -572,26 +907,14 @@ export async function printKitchenReceipt(transaction: Transaction) {
     append(alignCenter);
     append(encoder.encode('\n\n\n'));
 
-    // Send in safe BLE chunks of 64 bytes with 35ms pacing delay
-    const chunkSize = 64;
-    for (let i = 0; i < printData.length; i += chunkSize) {
-      const chunk = printData.slice(i, i + chunkSize);
-      try {
-        if ('writeValueWithResponse' in characteristic) {
-          await characteristic.writeValueWithResponse(chunk);
-        } else {
-          await characteristic.writeValue(chunk);
-        }
-      } catch {
-        await characteristic.writeValue(chunk);
-      }
-      await new Promise(resolve => setTimeout(resolve, 35));
-    }
-    
-    device.gatt.disconnect();
+    // Kirim langsung via koneksi Bluetooth tanpa memutuskan koneksi
+    await sendEscPosToBluetooth(printData);
     return true;
   } catch (error: any) {
-    console.warn('Bluetooth kitchen print failed or cancelled, falling back to browser print', error);
+    if (isUserCancellation(error)) {
+      return false;
+    }
+    console.warn('Bluetooth kitchen print failed, falling back to browser print', error);
     try {
       printKitchenReceiptBrowser(transaction);
       return true;

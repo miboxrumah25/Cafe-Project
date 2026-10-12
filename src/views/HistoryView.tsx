@@ -4,7 +4,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem } from '../types';
 import { format, subDays, isValid } from 'date-fns';
 import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle } from 'lucide-react';
-import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
+import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
 
@@ -12,7 +12,6 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [logoPrintActive, setLogoPrintActive] = useState<boolean>(() => isPrintLogoEnabled());
   const [searchTerm, setSearchTerm] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'cash' | 'qris'>('all');
   const [printingId, setPrintingId] = useState<string | null>(null);
@@ -74,7 +73,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const handlePrint = async (tx: Transaction) => {
     setPrintingId(tx.id);
     try {
-      await printReceipt(tx);
+      await printReceipt(tx, false);
       logActivity({
         action: 'TRANSACTION_PRINT',
         category: 'transaksi',
@@ -671,10 +670,9 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             
             <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
               <div className="text-center mb-4">
-                <div className="w-24 h-24 rounded-2xl bg-white mx-auto mb-2 overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center p-1">
-                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-contain" />
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">{getCafeAddress()}</p>
+                <h2 className="text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
+                <p className="text-xs text-slate-600 font-medium">Masakan Penuh Cinta</p>
+                <p className="text-[11px] text-slate-500 mt-0.5 whitespace-pre-line leading-relaxed">{getCafeAddress()}</p>
               </div>
               
               <div className="text-sm text-slate-600 space-y-1 mb-4">
@@ -745,22 +743,6 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             </div>
             
             <div className="p-4 bg-white flex flex-col gap-2.5">
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={logoPrintActive}
-                    onChange={(e) => {
-                      setLogoPrintActive(e.target.checked);
-                      setPrintLogoEnabled(e.target.checked);
-                    }}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
-                  />
-                  <span className="font-semibold text-slate-700">Cetak Logo pada Struk</span>
-                </label>
-                <span className="text-[11px] text-slate-400 font-medium">Thermal & Browser</span>
-              </div>
-
               <div className="flex gap-2 sm:gap-3">
                 <button
                   onClick={() => setViewingTx(null)}

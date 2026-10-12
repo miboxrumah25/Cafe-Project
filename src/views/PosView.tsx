@@ -2,9 +2,24 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem, TransactionItem, Transaction } from '../types';
-import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart } from 'lucide-react';
+import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart, Coins, Bluetooth, RefreshCw, Zap, Check } from 'lucide-react';
 import { format } from 'date-fns';
-import { printReceipt, printKitchenReceipt, printReceiptBrowser, printKitchenReceiptBrowser, getCafeAddress, CAFE_INFO, isPrintLogoEnabled, setPrintLogoEnabled } from '../lib/printer';
+import {
+  printReceipt,
+  printKitchenReceipt,
+  printReceiptBrowser,
+  printKitchenReceiptBrowser,
+  openCashDrawer,
+  getCafeAddress,
+  CAFE_INFO,
+  getPrinterStatus,
+  subscribePrinterStatus,
+  pairBluetoothPrinter,
+  disconnectBluetoothPrinter,
+  testPrintReceipt,
+  isBluetoothSupported,
+  PrinterStatus,
+} from '../lib/printer';
 import { formatIDR, parseIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
 import { FOOD_SUBCATEGORIES, FOOD_CATEGORY_CONFIG, getFoodSubCategory } from '../lib/categories';
@@ -13,7 +28,6 @@ export function PosView() {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [cart, setCart] = useState<TransactionItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [logoPrintActive, setLogoPrintActive] = useState<boolean>(() => isPrintLogoEnabled());
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   
@@ -22,6 +36,8 @@ export function PosView() {
   const [cashPaidInput, setCashPaidInput] = useState<string>('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [openingDrawer, setOpeningDrawer] = useState(false);
+  const [drawerStatus, setDrawerStatus] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(null);
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood' | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [nameError, setNameError] = useState(false);
@@ -29,6 +45,83 @@ export function PosView() {
   const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
   const [selectedDrink, setSelectedDrink] = useState<CatalogItem | null>(null);
   const [pendingOrderType, setPendingOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood' | null>(null);
+
+  // Status Printer Bluetooth Auto-Print
+  const [printerStatus, setPrinterStatus] = useState<PrinterStatus>(() => getPrinterStatus());
+  const [showPrinterModal, setShowPrinterModal] = useState(false);
+  const [isPairingPrinter, setIsPairingPrinter] = useState(false);
+  const [isTestingPrinter, setIsTestingPrinter] = useState(false);
+  const [printerActionNotice, setPrinterActionNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribePrinterStatus((status) => {
+      setPrinterStatus(status);
+    });
+    return unsub;
+  }, []);
+
+  const handlePairPrinter = async () => {
+    setIsPairingPrinter(true);
+    setPrinterActionNotice(null);
+    try {
+      const res = await pairBluetoothPrinter(true);
+      if (res.success) {
+        setPrinterActionNotice({ type: 'success', text: res.message });
+      } else {
+        setPrinterActionNotice({ type: 'error', text: res.message });
+      }
+    } catch (err: any) {
+      setPrinterActionNotice({ type: 'error', text: err.message || 'Gagal pairing printer.' });
+    } finally {
+      setIsPairingPrinter(false);
+    }
+  };
+
+  const handleDisconnectPrinter = () => {
+    disconnectBluetoothPrinter();
+    setPrinterActionNotice({ type: 'info', text: 'Printer Bluetooth telah diputus / di-reset.' });
+  };
+
+  const handleTestPrint = async () => {
+    setIsTestingPrinter(true);
+    setPrinterActionNotice(null);
+    try {
+      const res = await testPrintReceipt();
+      if (res.success) {
+        setPrinterActionNotice({ type: 'success', text: res.message });
+      } else {
+        setPrinterActionNotice({ type: 'error', text: res.message });
+      }
+    } catch (err: any) {
+      setPrinterActionNotice({ type: 'error', text: err.message || 'Tes cetak gagal.' });
+    } finally {
+      setIsTestingPrinter(false);
+    }
+  };
+
+  const handleOpenCashDrawer = async () => {
+    if (openingDrawer) return;
+    setOpeningDrawer(true);
+    try {
+      const res = await openCashDrawer();
+      if (res.success) {
+        setDrawerStatus({ type: 'success', message: res.message });
+        logActivity({
+          action: 'CASH_DRAWER_OPEN',
+          category: 'transaksi',
+          description: 'Membuka laci kasir manual (Open Cash Drawer)',
+          details: { time: new Date().toISOString() }
+        });
+      } else {
+        setDrawerStatus({ type: 'info', message: res.message });
+      }
+    } catch {
+      setDrawerStatus({ type: 'error', message: 'Gagal membuka laci kasir.' });
+    } finally {
+      setOpeningDrawer(false);
+      setTimeout(() => setDrawerStatus(null), 4500);
+    }
+  };
 
   useEffect(() => {
     const q = query(collection(db, 'catalog'), where('type', '==', 'sale'));
@@ -311,43 +404,118 @@ export function PosView() {
       {/* Left side - Menu */}
       <div className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto pb-28 md:pb-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 md:mb-6">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Menu Pesanan</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tipe saat ini: <strong className="text-slate-800">{orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong>
-            </p>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Menu Pesanan</h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Tipe saat ini: <strong className="text-slate-800">{orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong>
+              </p>
+            </div>
+            
+            <div className="flex items-center gap-1.5 sm:hidden">
+              {/* Tombol Printer untuk Mobile */}
+              <button
+                type="button"
+                onClick={() => setShowPrinterModal(true)}
+                className={`p-2 rounded-xl text-xs font-bold border flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                  printerStatus.isConnected
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                    : printerStatus.isPaired
+                    ? 'bg-blue-50 text-blue-800 border-blue-300'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+                title={printerStatus.isPaired ? `Printer: ${printerStatus.deviceName || 'Tersimpan'}` : 'Hubungkan Printer Bluetooth'}
+              >
+                <Printer className={`w-4 h-4 ${printerStatus.isConnected ? 'text-emerald-600' : printerStatus.isPaired ? 'text-blue-600' : 'text-slate-500'}`} />
+              </button>
+
+              {/* Tombol Open Cash Drawer untuk Mobile */}
+              <button
+                type="button"
+                onClick={handleOpenCashDrawer}
+                disabled={openingDrawer}
+                className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-sm flex items-center gap-1.5 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+                title="Buka Laci Kasir (Cash Drawer)"
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>{openingDrawer ? 'Buka...' : 'Open Cash Drawer'}</span>
+              </button>
+            </div>
           </div>
-          <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-x-auto shrink-0">
+
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Tombol Status & Pengaturan Printer untuk Desktop */}
             <button
-              onClick={() => handleOrderTypeChange('dine-in')}
-              className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                orderType === 'dine-in' 
-                  ? 'bg-slate-900 text-white shadow-sm' 
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+              type="button"
+              onClick={() => setShowPrinterModal(true)}
+              className={`hidden sm:flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border items-center gap-2 transition-all shrink-0 cursor-pointer ${
+                printerStatus.isConnected
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100 shadow-sm'
+                  : printerStatus.isPaired
+                  ? 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100 shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 shadow-sm'
               }`}
+              title="Pengaturan & Status Printer Bluetooth Auto-Print"
             >
-              Makan di Tempat
+              <div className="relative">
+                <Printer className={`w-4 h-4 ${printerStatus.isConnected ? 'text-emerald-600' : printerStatus.isPaired ? 'text-blue-600' : 'text-slate-500'}`} />
+                {printerStatus.isConnected && (
+                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
+                )}
+              </div>
+              <span className="truncate max-w-[140px]">
+                {printerStatus.isConnected
+                  ? printerStatus.deviceName || 'Printer Aktif'
+                  : printerStatus.isPaired
+                  ? printerStatus.deviceName || 'Printer Tersimpan'
+                  : 'Pair Printer'}
+              </span>
             </button>
+
+            {/* Tombol Open Cash Drawer untuk Desktop/Tablet */}
             <button
-              onClick={() => handleOrderTypeChange('takeaway')}
-              className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                orderType === 'takeaway' 
-                  ? 'bg-slate-900 text-white shadow-sm' 
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
+              type="button"
+              onClick={handleOpenCashDrawer}
+              disabled={openingDrawer}
+              className="hidden sm:flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-sm items-center gap-2 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+              title="Buka Laci Kasir (Cash Drawer)"
             >
-              Dibungkus
+              <Coins className="w-4 h-4" />
+              <span>{openingDrawer ? 'Membuka Laci...' : 'Open Cash Drawer'}</span>
             </button>
-            <button
-              onClick={() => handleOrderTypeChange('grabfood')}
-              className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                orderType === 'grabfood' 
-                  ? 'bg-emerald-700 text-white shadow-sm' 
-                  : 'text-emerald-700 hover:bg-emerald-50'
-              }`}
-            >
-              Pesanan Online Aplikasi (grab, gojek, atau shopee)
-            </button>
+
+            <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-x-auto shrink-0">
+              <button
+                onClick={() => handleOrderTypeChange('dine-in')}
+                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                  orderType === 'dine-in' 
+                    ? 'bg-slate-900 text-white shadow-sm' 
+                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                Makan di Tempat
+              </button>
+              <button
+                onClick={() => handleOrderTypeChange('takeaway')}
+                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                  orderType === 'takeaway' 
+                    ? 'bg-slate-900 text-white shadow-sm' 
+                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                Dibungkus
+              </button>
+              <button
+                onClick={() => handleOrderTypeChange('grabfood')}
+                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                  orderType === 'grabfood' 
+                    ? 'bg-emerald-700 text-white shadow-sm' 
+                    : 'text-emerald-700 hover:bg-emerald-50'
+                }`}
+              >
+                Pesanan Online Aplikasi (grab, gojek, atau shopee)
+              </button>
+            </div>
           </div>
         </div>
         
@@ -503,8 +671,18 @@ export function PosView() {
 
       {/* Desktop & Tablet Sidebar - Cart */}
       <div className="hidden md:flex w-72 lg:w-88 xl:w-96 bg-white border-l border-slate-200 flex-col shadow-xl z-10 shrink-0 h-auto">
-        <div className="p-3 md:p-5 border-b border-slate-100">
+        <div className="p-3 md:p-5 border-b border-slate-100 flex items-center justify-between">
           <h2 className="text-lg md:text-xl font-bold text-slate-900">Pesanan Saat Ini</h2>
+          <button
+            type="button"
+            onClick={handleOpenCashDrawer}
+            disabled={openingDrawer}
+            className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50"
+            title="Buka Laci Kasir (Cash Drawer)"
+          >
+            <Coins className="w-3.5 h-3.5 text-amber-600" />
+            <span>Open Drawer</span>
+          </button>
         </div>
         
         <div className="flex-1 overflow-y-auto p-3 md:p-5 space-y-3 md:space-y-4 bg-white">
@@ -1017,10 +1195,9 @@ export function PosView() {
             
             <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
               <div className="text-center mb-4">
-                <div className="w-24 h-24 rounded-2xl bg-white mx-auto mb-2 overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center p-1">
-                  <img src="/logo.jpeg" alt="Logo Kedai Cle and Gema" className="w-full h-full object-contain" />
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">{getCafeAddress()}</p>
+                <h2 className="text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
+                <p className="text-xs text-slate-600 font-medium">Masakan Penuh Cinta</p>
+                <p className="text-[11px] text-slate-500 mt-0.5 whitespace-pre-line leading-relaxed">{getCafeAddress()}</p>
               </div>
               
               <div className="text-sm text-slate-600 space-y-1 mb-4">
@@ -1096,20 +1273,30 @@ export function PosView() {
             </div>
             
             <div className="p-4 bg-white flex flex-col gap-2.5">
+              {/* Status Printer Bluetooth Auto-Print */}
               <div className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={logoPrintActive}
-                    onChange={(e) => {
-                      setLogoPrintActive(e.target.checked);
-                      setPrintLogoEnabled(e.target.checked);
-                    }}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
-                  />
-                  <span className="font-semibold text-slate-700">Cetak Logo pada Struk</span>
-                </label>
-                <span className="text-[11px] text-slate-400 font-medium">Thermal & Browser</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${printerStatus.isConnected ? 'bg-emerald-500 animate-pulse' : printerStatus.isPaired ? 'bg-blue-500' : 'bg-slate-300'}`} />
+                  <div className="truncate text-left">
+                    <span className="font-bold text-slate-800">
+                      {printerStatus.isConnected
+                        ? `Printer Aktif (${printerStatus.deviceName || 'Thermal'})`
+                        : printerStatus.isPaired
+                        ? `Tersimpan: ${printerStatus.deviceName || 'Thermal'}`
+                        : 'Belum Terhubung Bluetooth'}
+                    </span>
+                    <span className="text-slate-500 block text-[11px]">
+                      {printerStatus.isPaired ? 'Langsung cetak otomatis tanpa pilih Bluetooth lagi' : 'Cukup pairing 1x saat cetak pertama'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPrinterModal(true)}
+                  className="text-amber-700 font-bold hover:underline shrink-0 text-xs ml-2 cursor-pointer"
+                >
+                  {printerStatus.isPaired ? 'Kelola' : 'Pair'}
+                </button>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -1148,6 +1335,19 @@ export function PosView() {
                 >
                   <Printer className="w-4 h-4 text-white" />
                   Struk Kasir
+                </button>
+              </div>
+
+              <div className="mb-2">
+                <button
+                  type="button"
+                  onClick={handleOpenCashDrawer}
+                  disabled={openingDrawer}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  title="Buka Laci Kasir (Cash Drawer)"
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{openingDrawer ? 'Membuka Laci...' : 'Open Cash Drawer (Buka Laci)'}</span>
                 </button>
               </div>
 
@@ -1218,6 +1418,166 @@ export function PosView() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal Pengaturan Printer Bluetooth Auto-Print */}
+      {showPrinterModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100 relative">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
+                  <Printer className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900">Printer Bluetooth Kasir</h3>
+                  <p className="text-xs text-slate-500">Cetak otomatis tanpa dialog berulang</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPrinterModal(false);
+                  setPrinterActionNotice(null);
+                }}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Status Card */}
+            <div className={`p-4 rounded-2xl border mb-4 ${
+              printerStatus.isConnected
+                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                : printerStatus.isPaired
+                ? 'bg-blue-50/70 border-blue-200 text-blue-900'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Status Perangkat
+                </span>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                  printerStatus.isConnected
+                    ? 'bg-emerald-600 text-white'
+                    : printerStatus.isPaired
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-300 text-slate-700'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${printerStatus.isConnected ? 'bg-white animate-ping' : 'bg-white'}`} />
+                  {printerStatus.isConnected
+                    ? 'Terhubung Aktif'
+                    : printerStatus.isPaired
+                    ? 'Tersimpan (Siap Auto-Connect)'
+                    : 'Belum Terhubung'}
+                </span>
+              </div>
+              <div className="text-sm font-extrabold text-slate-900 truncate">
+                {printerStatus.deviceName || 'Belum ada printer yang dipilih'}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                {printerStatus.isConnected
+                  ? '⚡ Struk kasir, struk dapur, dan laci kasir langsung merespons tanpa dialog pemilihan.'
+                  : printerStatus.isPaired
+                  ? 'Koneksi akan otomatis disambungkan seketika saat kasir menekan tombol cetak.'
+                  : 'Klik tombol Hubungkan di bawah untuk memilih printer Bluetooth Anda satu kali saja.'}
+              </div>
+            </div>
+
+            {/* Notification alert */}
+            {printerActionNotice && (
+              <div className={`p-3 rounded-xl text-xs font-semibold mb-4 flex items-center gap-2 ${
+                printerActionNotice.type === 'success'
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : printerActionNotice.type === 'info'
+                  ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                  : 'bg-rose-100 text-rose-800 border border-rose-200'
+              }`}>
+                {printerActionNotice.type === 'success' ? (
+                  <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{printerActionNotice.text}</span>
+              </div>
+            )}
+
+            {/* Informasi Alur Kerja */}
+            <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-900 mb-5 leading-relaxed">
+              <span className="font-bold block mb-0.5">ℹ️ Catatan Sistem POS:</span>
+              Pairing hanya diperlukan <strong>1 kali di awal</strong>. Setelah tersimpan, saat transaksi kasir Anda tidak perlu memilih nama printer Bluetooth berulang-ulang lagi.
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={handlePairPrinter}
+                disabled={isPairingPrinter}
+                className="w-full py-3 px-4 rounded-xl font-bold text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 text-sm shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <Bluetooth className="w-4 h-4 text-blue-400" />
+                <span>{isPairingPrinter ? 'Mencari Printer Bluetooth...' : printerStatus.isPaired ? 'Hubungkan Ulang / Ganti Printer' : 'Hubungkan & Simpan Printer'}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleTestPrint}
+                  disabled={isTestingPrinter}
+                  className="py-2.5 px-3 rounded-xl font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-3.5 h-3.5 text-slate-600" />
+                  <span>{isTestingPrinter ? 'Mencetak...' : 'Tes Cetak Struk'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenCashDrawer}
+                  disabled={openingDrawer}
+                  className="py-2.5 px-3 rounded-xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer disabled:opacity-50"
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{openingDrawer ? 'Buka Laci...' : 'Tes Buka Laci'}</span>
+                </button>
+              </div>
+
+              {printerStatus.isPaired && (
+                <button
+                  type="button"
+                  onClick={handleDisconnectPrinter}
+                  className="w-full py-2 px-3 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer mt-1"
+                >
+                  Putus / Lupakan Printer Tersimpan
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Notifikasi Toast Status Laci Kasir */}
+      {drawerStatus && (
+        <div
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs sm:text-sm font-bold animate-in fade-in slide-in-from-top-3 duration-200 max-w-md ${
+            drawerStatus.type === 'success'
+              ? 'bg-emerald-600 text-white border-emerald-500'
+              : drawerStatus.type === 'info'
+              ? 'bg-amber-500 text-white border-amber-400'
+              : 'bg-rose-600 text-white border-rose-500'
+          }`}
+        >
+          <Coins className="w-4 h-4 shrink-0 text-white" />
+          <span className="flex-1 leading-snug">{drawerStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setDrawerStatus(null)}
+            className="p-1 hover:bg-white/20 rounded-lg transition-colors shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>
