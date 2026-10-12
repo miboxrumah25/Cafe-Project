@@ -3,7 +3,7 @@ import { AppUser } from '../types';
 import { getSelectableUsers, setActiveUser, initDefaultAdmins } from '../lib/auth';
 import { logActivity } from '../lib/logger';
 import { ShieldCheck, UserCheck, KeyRound, Eye, EyeOff, Coffee, ArrowLeft, LogIn, AlertCircle } from 'lucide-react';
-import { PwaInstallButton } from './PwaComponents';
+import { PwaInstallButton, PwaInstallBanner } from './PwaComponents';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: AppUser) => void;
@@ -77,6 +77,10 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-rose-900 via-rose-800 to-amber-900 flex flex-col justify-center items-center p-4 sm:p-6 text-slate-800">
+      <div className="w-full max-w-2xl mb-4">
+        <PwaInstallBanner />
+      </div>
+
       {/* Container */}
       <div className="w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden border border-white/20">
         {/* Header */}
