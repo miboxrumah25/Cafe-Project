@@ -111,7 +111,7 @@ export function ExpensesView() {
     });
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto">
+    <div className="p-3.5 sm:p-6 md:p-8 max-w-6xl w-full mx-auto overflow-x-hidden">
       <div className="mb-6 md:mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center shrink-0">

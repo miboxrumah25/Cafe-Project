@@ -305,11 +305,11 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   }
 
   return (
-    <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6 bg-slate-50 min-h-full">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="p-3.5 sm:p-6 md:p-8 max-w-6xl w-full mx-auto space-y-4 sm:space-y-6 bg-slate-50 min-h-full overflow-x-hidden">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Riwayat Order</h1>
-          <p className="text-slate-500 mt-1">Daftar semua orderan masuk, klasifikasi pembayaran, dan cetak ulang struk.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Riwayat Order</h1>
+          <p className="text-slate-500 mt-1 text-xs sm:text-sm">Daftar semua orderan masuk, klasifikasi pembayaran, dan cetak ulang struk.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 max-w-lg w-full">
           <div className="relative flex-1">
@@ -318,16 +318,16 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               placeholder="Cari order, nama pelanggan, menu..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none text-sm"
+              className="w-full pl-10 pr-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none text-xs sm:text-sm"
             />
-            <Search className="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
           
           <div className="flex gap-2">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'date' | 'amount')}
-              className="px-3 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-white text-sm"
+              className="px-3 py-2.5 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-white text-xs sm:text-sm"
             >
               <option value="date">Urut Tanggal</option>
               <option value="amount">Urut Nominal</option>
@@ -335,21 +335,21 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             
             <button
               onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-              className="px-3 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 outline-none bg-white flex items-center justify-center"
+              className="px-3 py-2.5 sm:py-3 rounded-xl border border-slate-300 hover:bg-slate-50 outline-none bg-white flex items-center justify-center shrink-0"
               title={sortOrder === 'desc' ? 'Terbaru / Terbesar' : 'Terlama / Terkecil'}
             >
-              <Filter className={`w-5 h-5 text-slate-600 transition-transform ${sortOrder === 'asc' ? 'rotate-180' : ''}`} />
+              <Filter className={`w-4 h-4 sm:w-5 sm:h-5 text-slate-600 transition-transform ${sortOrder === 'asc' ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
       </div>
 
       {/* Date Selector Toolbar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 text-slate-800 font-bold text-sm mr-1">
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-              <Calendar className="w-4 h-4" />
+      <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 text-slate-800 font-bold text-xs sm:text-sm mr-1">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
             <span>Pilih Tanggal:</span>
           </div>
@@ -357,7 +357,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
           <button
             type="button"
             onClick={() => setSelectedDate(todayStr)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
               selectedDate === todayStr
                 ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-600/30'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -369,7 +369,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
           <button
             type="button"
             onClick={() => setSelectedDate(yesterdayStr)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
               selectedDate === yesterdayStr
                 ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-600/30'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -381,7 +381,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
           <button
             type="button"
             onClick={() => setSelectedDate('')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
               selectedDate === ''
                 ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -392,12 +392,12 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-auto">
+          <div className="relative flex-1 sm:w-auto min-w-0">
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50 hover:bg-white text-slate-800 transition-colors"
+              className="w-full sm:w-auto px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50 hover:bg-white text-slate-800 transition-colors"
             />
           </div>
 
@@ -405,7 +405,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             <button
               type="button"
               onClick={() => setSelectedDate('')}
-              className="px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-xl font-bold border border-rose-200 transition-colors flex items-center gap-1 shrink-0"
+              className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-xl font-bold border border-rose-200 transition-colors flex items-center gap-1 shrink-0"
               title="Tampilkan Semua Tanggal"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -426,73 +426,73 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
           <span>{dateFilteredTransactions.length} order ditemukan</span>
         </div>
         {!isAdmin && (
-          <span className="text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-md inline-block w-fit">
+          <span className="text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-md inline-block w-fit text-[11px]">
             Akses Kasir (Lihat & Cetak Struk)
           </span>
         )}
       </div>
 
       {/* Payment Classification Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 bg-slate-100 text-slate-700 rounded-2xl flex items-center justify-center shrink-0">
-            <TrendingUp className="w-6 h-6 text-slate-700" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex items-center gap-3.5 sm:gap-4">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 bg-slate-100 text-slate-700 rounded-2xl flex items-center justify-center shrink-0">
+            <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-slate-700" />
           </div>
           <div>
             <div className="text-xs font-medium text-slate-500">Total Penjualan</div>
-            <div className="text-xl font-black text-slate-900 mt-0.5">Rp. {formatIDR(paymentStats.allTotal)}</div>
+            <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">Rp. {formatIDR(paymentStats.allTotal)}</div>
             <div className="text-[11px] text-slate-400 mt-0.5">{paymentStats.totalCount} total transaksi</div>
           </div>
         </div>
 
         <div 
           onClick={() => setPaymentFilter(paymentFilter === 'cash' ? 'all' : 'cash')}
-          className={`p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-4 ${
+          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-3.5 sm:gap-4 ${
             paymentFilter === 'cash' 
               ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20' 
               : 'bg-white border-slate-200 hover:border-emerald-300'
           }`}
         >
-          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
-            <Banknote className="w-6 h-6" />
+          <div className="w-11 h-11 sm:w-12 sm:h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
+            <Banknote className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <div>
             <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
               <span>Pembayaran TUNAI</span>
               {paymentFilter === 'cash' && <span className="text-[10px] bg-emerald-600 text-white px-1.5 py-0.2 rounded font-bold">Aktif</span>}
             </div>
-            <div className="text-xl font-black text-emerald-700 mt-0.5">Rp. {formatIDR(paymentStats.cashTotal)}</div>
+            <div className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5">Rp. {formatIDR(paymentStats.cashTotal)}</div>
             <div className="text-[11px] text-emerald-600 mt-0.5">{paymentStats.cashCount} transaksi tunai</div>
           </div>
         </div>
 
         <div 
           onClick={() => setPaymentFilter(paymentFilter === 'qris' ? 'all' : 'qris')}
-          className={`p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-4 ${
+          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition-all cursor-pointer shadow-sm flex items-center gap-3.5 sm:gap-4 ${
             paymentFilter === 'qris' 
               ? 'bg-purple-50/80 border-purple-500 ring-2 ring-purple-500/20' 
               : 'bg-white border-slate-200 hover:border-purple-300'
           }`}
         >
-          <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-2xl flex items-center justify-center shrink-0">
-            <QrCode className="w-6 h-6" />
+          <div className="w-11 h-11 sm:w-12 sm:h-12 bg-purple-100 text-purple-600 rounded-2xl flex items-center justify-center shrink-0">
+            <QrCode className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <div>
             <div className="text-xs font-semibold text-purple-800 flex items-center gap-1.5">
               <span>Pembayaran QRIS</span>
               {paymentFilter === 'qris' && <span className="text-[10px] bg-purple-600 text-white px-1.5 py-0.2 rounded font-bold">Aktif</span>}
             </div>
-            <div className="text-xl font-black text-purple-700 mt-0.5">Rp. {formatIDR(paymentStats.qrisTotal)}</div>
+            <div className="text-lg sm:text-xl font-black text-purple-700 mt-0.5">Rp. {formatIDR(paymentStats.qrisTotal)}</div>
             <div className="text-[11px] text-purple-600 mt-0.5">{paymentStats.qrisCount} transaksi QRIS</div>
           </div>
         </div>
       </div>
 
       {/* Filter Tabs for Quick Selection */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
         <button
           onClick={() => setPaymentFilter('all')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
             paymentFilter === 'all'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
@@ -502,31 +502,52 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         </button>
         <button
           onClick={() => setPaymentFilter('cash')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
             paymentFilter === 'cash'
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'
           }`}
         >
-          <Banknote className="w-4 h-4" />
+          <Banknote className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           <span>Tunai / Cash ({paymentStats.cashCount})</span>
         </button>
         <button
           onClick={() => setPaymentFilter('qris')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
             paymentFilter === 'qris'
               ? 'bg-purple-600 text-white shadow-sm'
               : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50'
           }`}
         >
-          <QrCode className="w-4 h-4" />
+          <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           <span>QRIS ({paymentStats.qrisCount})</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+      {/* Structured Card Container for Orders List (Mirrors Laporan Keuangan format) */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        {/* Card Header with Counter & Hint */}
+        <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4 text-slate-700" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm sm:text-base">Daftar Riwayat Order</h3>
+              <p className="text-xs text-slate-400">
+                Menampilkan {filteredTransactions.length} transaksi ({dateFilterLabel})
+              </p>
+            </div>
+          </div>
+          {filteredTransactions.length > 0 && (
+            <div className="text-[11px] font-medium text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg self-start sm:self-auto">
+              Scroll di dalam daftar ini ↓
+            </div>
+          )}
+        </div>
+
         {filteredTransactions.length === 0 ? (
-          <div className="text-center text-slate-500 p-10 sm:p-14 space-y-3">
+          <div className="text-center text-slate-500 p-8 sm:p-14 space-y-3">
             <div className="w-12 h-12 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto">
               <Calendar className="w-6 h-6" />
             </div>
@@ -542,7 +563,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               <button
                 type="button"
                 onClick={() => setSelectedDate('')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Tampilkan Semua Riwayat Tanggal</span>
@@ -550,91 +571,93 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
             )}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 overflow-y-auto max-h-[500px] sm:max-h-[580px] lg:max-h-[640px] scrollbar-thin">
             {filteredTransactions.map(t => (
-              <div key={t.id} className="p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
-                <div className="flex-1">
-                  <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-2">
-                    <span className="bg-slate-100 text-slate-800 font-bold px-3 py-1 rounded-lg text-sm border border-slate-200">
+              <div key={t.id} className="p-3.5 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 hover:bg-slate-50/70 transition-colors">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1.5">
+                    <span className="bg-slate-100 text-slate-800 font-bold px-2.5 py-0.5 rounded-lg text-xs sm:text-sm border border-slate-200">
                       {t.orderNumber || 'No Order'}
                     </span>
 
                     {/* Method Classification Badge */}
                     {t.paymentMethod === 'qris' ? (
-                      <span className="bg-purple-100 text-purple-700 border border-purple-200 font-bold px-2.5 py-0.5 rounded-md text-xs flex items-center gap-1">
-                        <QrCode className="w-3.5 h-3.5" /> QRIS
+                      <span className="bg-purple-100 text-purple-700 border border-purple-200 font-bold px-2 py-0.5 rounded-md text-[11px] sm:text-xs flex items-center gap-1">
+                        <QrCode className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> QRIS
                       </span>
                     ) : (
-                      <span className="bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-0.5 rounded-md text-xs flex items-center gap-1">
-                        <Banknote className="w-3.5 h-3.5" /> TUNAI
+                      <span className="bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold px-2 py-0.5 rounded-md text-[11px] sm:text-xs flex items-center gap-1">
+                        <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> TUNAI
                       </span>
                     )}
 
                     {t.orderType === 'grabfood' && (
-                      <span className="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md text-xs border border-emerald-200">
-                        Pesanan Online Aplikasi
+                      <span className="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md text-[11px] border border-emerald-200">
+                        Online Aplikasi
                       </span>
                     )}
                     {t.orderType === 'takeaway' && (
-                      <span className="bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded-md text-xs">
+                      <span className="bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded-md text-[11px]">
                         Dibungkus
                       </span>
                     )}
                     {(!t.orderType || t.orderType === 'dine-in') && (
-                      <span className="bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-md text-xs">
+                      <span className="bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-md text-[11px]">
                         Dine-In
                       </span>
                     )}
 
                     {/* Customer Name */}
-                    <span className="font-bold text-slate-900 flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg text-sm">
-                      <User className="w-3.5 h-3.5 text-slate-500" />
+                    <span className="font-bold text-slate-800 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-lg text-xs">
+                      <User className="w-3 h-3 text-slate-500" />
                       {t.customerName || 'Pelanggan Umum'}
                     </span>
 
-                    <span className="text-xs text-slate-500">
-                      • {t.createdAt ? format((t.inputDate || t.createdAt).toDate(), 'dd MMM yyyy, HH:mm') : '-'}
+                    <span className="text-[11px] text-slate-400">
+                      • {t.createdAt ? format((t.inputDate || t.createdAt).toDate(), 'dd MMM, HH:mm') : '-'}
                     </span>
                   </div>
-                  <div className="text-sm text-slate-600 font-medium">
+
+                  <div className="text-xs sm:text-sm text-slate-600 font-medium line-clamp-2">
                     {t.items.map(i => `${i.qty}x ${i.name}`).join(', ')}
                   </div>
                 </div>
                 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-                  <div className="flex items-center justify-between sm:block text-left sm:text-right mr-0 sm:mr-4">
-                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <div className="flex items-center justify-between md:justify-end gap-3 border-t md:border-t-0 pt-2.5 md:pt-0 border-slate-100 shrink-0">
+                  <div className="text-left md:text-right mr-0 md:mr-3">
+                    <div className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">
                       {t.paymentMethod === 'qris' ? 'VIA QRIS' : 'VIA TUNAI'}
                     </div>
-                    <div className="text-lg sm:text-xl font-black text-emerald-600">
+                    <div className="text-base sm:text-lg font-black text-emerald-600">
                       Rp. {formatIDR(t.totalAmount)}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 sm:gap-2 self-end sm:self-auto flex-wrap sm:flex-nowrap">
+
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button
                       onClick={() => setViewingTx(t)}
-                      className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                      className="flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
                       title="Lihat Struk"
                     >
-                      <Eye className="w-4 h-4" />
-                      <span className="hidden sm:inline">Lihat</span>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Lihat</span>
                     </button>
                     {isAdmin && (
                       <>
                         <button
                           onClick={() => startEditing(t)}
-                          className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                          className="flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
                           title="Edit Pesanan (Admin)"
                         >
-                          <Edit className="w-4 h-4" />
+                          <Edit className="w-3.5 h-3.5" />
                           <span className="hidden sm:inline">Edit</span>
                         </button>
                         <button
                           onClick={() => promptDeleteTx(t)}
-                          className="flex items-center gap-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95"
+                          className="flex items-center gap-1 bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
                           title="Hapus Transaksi (Admin)"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                           <span className="hidden sm:inline">Hapus</span>
                         </button>
                       </>
@@ -642,11 +665,11 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                     <button
                       onClick={() => handlePrint(t)}
                       disabled={printingId === t.id}
-                      className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white p-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-colors shadow-sm active:scale-95"
+                      className="flex items-center gap-1 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-bold transition-colors shadow-sm active:scale-95 cursor-pointer"
                       title="Cetak Struk"
                     >
-                      <Printer className="w-4 h-4" />
-                      <span className="hidden sm:inline">{printingId === t.id ? 'Mencetak...' : 'Cetak'}</span>
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>{printingId === t.id ? '...' : 'Cetak'}</span>
                     </button>
                   </div>
                 </div>

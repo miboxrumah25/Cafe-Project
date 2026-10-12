@@ -204,7 +204,7 @@ export function ReportsView({ isAdmin = false }: { isAdmin?: boolean }) {
   }, [calendarMonth]);
 
   return (
-    <div className="p-4 lg:p-8 max-w-6xl mx-auto space-y-6">
+    <div className="p-3.5 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-4 sm:space-y-6 overflow-x-hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Laporan Keuangan</h1>

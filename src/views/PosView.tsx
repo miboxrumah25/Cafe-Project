@@ -400,9 +400,9 @@ export function PosView() {
   }
 
   return (
-    <div className="flex flex-col md:flex-row h-full min-h-0 bg-slate-50">
+    <div className="flex flex-col md:flex-row h-full min-h-0 w-full max-w-full overflow-x-hidden bg-slate-50">
       {/* Left side - Menu */}
-      <div className="flex-1 p-3 sm:p-4 md:p-5 lg:p-6 overflow-y-auto pb-28 md:pb-6 min-h-0">
+      <div className="flex-1 p-3 sm:p-4 md:p-5 lg:p-6 overflow-y-auto pb-28 md:pb-6 min-h-0 min-w-0 max-w-full">
         <div className="flex flex-col gap-2.5 sm:gap-3 mb-3 sm:mb-4 md:mb-5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-0">

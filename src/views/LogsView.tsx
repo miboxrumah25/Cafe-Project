@@ -314,15 +314,15 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
   };
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto space-y-6 relative">
+    <div className="p-3.5 sm:p-6 md:p-8 max-w-6xl w-full mx-auto space-y-4 sm:space-y-6 relative overflow-x-hidden">
       {toastMsg && (
-        <div className="fixed top-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-200 border border-slate-700">
+        <div className="fixed top-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-from-top-4 duration-200 border border-slate-700">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
           <span className="text-sm font-medium">{toastMsg}</span>
         </div>
       )}
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shadow-sm shrink-0">
@@ -343,21 +343,21 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
         </div>
 
         {/* Action Controls: Search & CSV Export */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <div className="relative flex-1 sm:w-64">
             <input
               type="text"
               placeholder="Cari deskripsi, pelaku, order..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none text-xs sm:text-sm bg-white"
+              className="w-full pl-9 pr-4 py-2 sm:py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none text-xs sm:text-sm bg-white"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
 
           <button
             onClick={handleExportCSV}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
+            className="px-3.5 py-2 sm:py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] cursor-pointer"
             title="Unduh seluruh data log terfilter ke format CSV"
           >
             <Download className="w-4 h-4" />
@@ -495,8 +495,28 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
         </div>
       </div>
 
-      {/* Logs Table / List */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* Logs Table / List Container (Mirrors Laporan Keuangan format) */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        {/* Card Header with Counter & Hint */}
+        <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <ClipboardList className="w-4 h-4 text-slate-700" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm sm:text-base">Daftar Rekaman Aktivitas</h3>
+              <p className="text-xs text-slate-400">
+                Menampilkan {filteredLogs.length} dari {logs.length} total rekaman log sistem
+              </p>
+            </div>
+          </div>
+          {filteredLogs.length > 0 && (
+            <div className="text-[11px] font-medium text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg self-start sm:self-auto">
+              Scroll di dalam daftar ini ↓
+            </div>
+          )}
+        </div>
+
         {loading ? (
           <div className="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
             <RefreshCw className="w-6 h-6 animate-spin text-rose-500" />
@@ -509,7 +529,7 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
             <p className="text-xs text-slate-400 mt-1">Coba sesuaikan filter atau rentang tanggal di atas.</p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 overflow-y-auto max-h-[500px] sm:max-h-[580px] lg:max-h-[640px] scrollbar-thin">
             {filteredLogs.map(log => {
               const badge = getActionBadge(log.action);
               const BadgeIcon = badge.icon;
@@ -526,29 +546,29 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
                 <div 
                   key={log.id} 
                   onClick={() => setSelectedLog(log)}
-                  className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer group ${
+                  className={`p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer group ${
                     isCritical ? 'bg-rose-50/40 hover:bg-rose-50/80' : 'hover:bg-slate-50/70'
                   }`}
                   title="Klik untuk melihat rincian detail log"
                 >
-                  <div className="flex items-start gap-3 flex-1 min-w-0">
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${badge.color}`}>
-                      <BadgeIcon className="w-4 h-4" />
+                  <div className="flex items-start gap-2.5 sm:gap-3 flex-1 min-w-0">
+                    <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${badge.color}`}>
+                      <BadgeIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
                         {/* Action Badge */}
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge.color}`}>
+                        <span className={`text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge.color}`}>
                           {badge.label}
                         </span>
 
                         {/* User Badge */}
-                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-800 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                           {log.userRole === 'admin' ? (
-                            <ShieldCheck className="w-3.5 h-3.5 text-rose-600" />
+                            <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-600" />
                           ) : (
-                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            <UserCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600" />
                           )}
                           <span>{log.userName}</span>
                           <span className="text-[10px] text-slate-400 font-normal">
@@ -557,31 +577,31 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
                         </span>
 
                         {/* Precise Timestamp */}
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[10px] sm:text-[11px] text-slate-400 font-mono">
                           {format(dateObj, 'dd/MM/yyyy HH:mm:ss')}
                         </span>
                       </div>
 
                       {/* Human-readable Description */}
-                      <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed break-words">
+                      <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed break-words line-clamp-2">
                         {log.description}
                       </p>
 
                       {/* Extra metadata tags if available */}
                       {log.details && (log.details.orderNumber || log.details.amount || log.details.customerName) && (
-                        <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                        <div className="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
                           {log.details.orderNumber && (
-                            <span className="text-[11px] font-mono bg-white text-slate-700 px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
+                            <span className="text-[10px] sm:text-[11px] font-mono bg-white text-slate-700 px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
                               Order: {log.details.orderNumber}
                             </span>
                           )}
                           {log.details.customerName && (
-                            <span className="text-[11px] font-medium text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
+                            <span className="text-[10px] sm:text-[11px] font-medium text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
                               a.n. {log.details.customerName}
                             </span>
                           )}
                           {log.details.paymentMethod && (
-                            <span className="text-[11px] font-semibold uppercase text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-[10px] sm:text-[11px] font-semibold uppercase text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
                               {log.details.paymentMethod}
                             </span>
                           )}
@@ -590,7 +610,7 @@ export function LogsView({ isAdmin = false }: LogsViewProps) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  <div className="flex items-center gap-1 self-end sm:self-center shrink-0">
                     <span className="text-[11px] text-slate-400 font-medium group-hover:text-slate-600 flex items-center gap-0.5">
                       Rincian <ChevronRight className="w-3.5 h-3.5" />
                     </span>

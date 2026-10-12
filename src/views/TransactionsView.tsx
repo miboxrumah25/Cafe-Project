@@ -230,7 +230,7 @@ export function TransactionsView() {
     });
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-6xl mx-auto h-full flex flex-col space-y-6">
+    <div className="p-3.5 sm:p-6 md:p-8 max-w-6xl w-full mx-auto h-full flex flex-col space-y-4 sm:space-y-6 overflow-x-hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 bg-slate-900 text-white rounded-2xl flex items-center justify-center shrink-0 shadow-sm">
