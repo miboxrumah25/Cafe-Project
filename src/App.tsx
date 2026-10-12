@@ -10,12 +10,14 @@ import { ReportsView } from './views/ReportsView';
 import { HistoryView } from './views/HistoryView';
 import { TransactionsView } from './views/TransactionsView';
 import { LogsView } from './views/LogsView';
+import { ResetDataModal } from './components/ResetDataModal';
 import { AppUser } from './types';
 import { getActiveUser, setActiveUser } from './lib/auth';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => getActiveUser());
   const [currentTab, setCurrentTab] = useState('home');
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -54,6 +56,7 @@ export default function App() {
         setTab={setCurrentTab} 
         currentUser={currentUser} 
         onLogout={handleLogout} 
+        onOpenResetModal={() => setIsResetModalOpen(true)}
       />
       <main className={`flex-1 flex flex-col relative min-h-0 w-full max-w-full overflow-x-hidden ${currentTab === 'pos' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
         {/* If user is not admin (i.e. cashier), only POS and Riwayat Order are permitted */}
@@ -74,11 +77,24 @@ export default function App() {
             {currentTab === 'transactions' && <TransactionsView />}
             {currentTab === 'catalog' && <CatalogView isAdmin={isAdmin} />}
             {currentTab === 'employees' && <EmployeesView isAdmin={isAdmin} />}
-            {currentTab === 'reports' && <ReportsView isAdmin={isAdmin} />}
+            {currentTab === 'reports' && (
+              <ReportsView 
+                isAdmin={isAdmin} 
+                currentUser={currentUser} 
+                onOpenResetModal={() => setIsResetModalOpen(true)} 
+              />
+            )}
             {currentTab === 'logs' && <LogsView isAdmin={isAdmin} />}
           </>
         )}
       </main>
+
+      {/* Super Admin Exclusive Reset Modal */}
+      <ResetDataModal 
+        isOpen={isResetModalOpen}
+        onClose={() => setIsResetModalOpen(false)}
+        currentUser={currentUser}
+      />
     </div>
   );
 }

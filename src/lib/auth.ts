@@ -45,6 +45,33 @@ export function setActiveUser(user: AppUser | null): void {
   }
 }
 
+export function isSuperAdminFerdy(user: AppUser | null | undefined): boolean {
+  if (!user) return false;
+  const username = user.username?.toLowerCase() || '';
+  const name = user.name?.toLowerCase() || '';
+  return username === 'ferdyagusta' || name === 'ferdy agusta' || user.id === 'admin_ferdyagusta';
+}
+
+export async function verifyFerdyPassword(passwordInput: string): Promise<boolean> {
+  if (!passwordInput) return false;
+  const defaultAdmin = DEFAULT_ADMINS.find(u => u.username.toLowerCase() === 'ferdyagusta');
+  if (defaultAdmin && defaultAdmin.password === passwordInput) {
+    return true;
+  }
+  try {
+    const adminDoc = await getDoc(doc(db, 'app_users', 'admin_ferdyagusta'));
+    if (adminDoc.exists()) {
+      const data = adminDoc.data();
+      if (data?.password === passwordInput) {
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn('Error checking admin password in Firestore:', err);
+  }
+  return false;
+}
+
 /**
   * Initialize default admin users in Firestore if they do not exist
   */

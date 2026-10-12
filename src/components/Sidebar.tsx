@@ -14,21 +14,25 @@ import {
   Users,
   ShieldCheck,
   UserCheck,
-  ClipboardList
+  ClipboardList,
+  RotateCcw
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isSuperAdminFerdy } from '../lib/auth';
 
 interface SidebarProps {
   currentTab: string;
   setTab: (tab: string) => void;
   currentUser: AppUser | null;
   onLogout: () => void;
+  onOpenResetModal?: () => void;
 }
 
-export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarProps) {
+export function Sidebar({ currentTab, setTab, currentUser, onLogout, onOpenResetModal }: SidebarProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
+  const isFerdy = isSuperAdminFerdy(currentUser);
 
   const allNavItems = [
     { id: 'home', label: 'Dashboard', icon: Home },
@@ -92,8 +96,8 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
       </nav>
 
       {/* User profile & Logout */}
-      <div className="p-4 border-t border-rose-700 shrink-0 bg-rose-700/30">
-        <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <div className="p-3.5 sm:p-4 border-t border-rose-700 shrink-0 bg-rose-700/30 space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1 py-0.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
               isAdmin ? 'bg-rose-800 text-rose-200' : 'bg-emerald-600 text-white'
@@ -117,6 +121,22 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
             <LogOut className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Special Super Admin Reset Button - EXCLUSIVE for Ferdy Agusta */}
+        {isFerdy && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              onOpenResetModal?.();
+            }}
+            className="w-full px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-amber-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all border border-amber-300 active:scale-98"
+            title="Pusat Reset Data Khusus Super Admin Ferdy Agusta"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Reset Data (Khusus Ferdy)</span>
+          </button>
+        )}
       </div>
     </>
   );
@@ -144,7 +164,17 @@ export function Sidebar({ currentTab, setTab, currentUser, onLogout }: SidebarPr
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {isFerdy && (
+            <button
+              type="button"
+              onClick={() => onOpenResetModal?.()}
+              className="p-2 text-amber-200 hover:text-white hover:bg-rose-700 active:bg-rose-800 rounded-xl transition-colors bg-rose-700/60 border border-amber-400/40"
+              title="Reset Data (Khusus Ferdy)"
+            >
+              <RotateCcw className="w-4 h-4 text-amber-300" />
+            </button>
+          )}
           <button
             onClick={onLogout}
             className="p-2 text-rose-200 hover:text-white hover:bg-rose-700 rounded-xl transition-colors"

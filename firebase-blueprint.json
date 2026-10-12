@@ -58,6 +58,21 @@
         "role": { "type": "string", "enum": ["admin", "cashier"] }
       },
       "required": ["username", "password", "name", "role"]
+    },
+    "ActivityLog": {
+      "title": "Activity Log",
+      "description": "Audit trails and action logging across the system.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "userName": { "type": "string" },
+        "userRole": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["action", "category", "description", "userName", "createdAt"]
     }
   },
   "firestore": {
@@ -76,6 +91,10 @@
     "/app_users/{userId}": {
       "schema": { "$ref": "#/entities/AppUser" },
       "description": "Contains administrator user profiles and credentials."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Contains activity and audit logs."
     }
   }
 }

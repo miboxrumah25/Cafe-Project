@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, onSnapshot } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { Transaction } from '../types';
+import { Transaction, AppUser } from '../types';
 import { FEATURE_FLAGS } from '../config/features';
 import { formatIDR } from '../lib/format';
+import { isSuperAdminFerdy } from '../lib/auth';
 import { 
   startOfDay, startOfWeek, startOfMonth, startOfYear, 
   endOfDay, endOfWeek, endOfMonth, endOfYear, 
   format, isSameDay, getDaysInMonth, getDay, 
   addMonths, subMonths, isToday 
 } from 'date-fns';
-import { Calendar as CalendarIcon, TrendingUp, TrendingDown, DollarSign, Download, User, ChevronLeft, ChevronRight, X, Clock } from 'lucide-react';
+import { Calendar as CalendarIcon, TrendingUp, TrendingDown, DollarSign, Download, User, ChevronLeft, ChevronRight, X, Clock, RotateCcw, ShieldAlert } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -18,7 +19,16 @@ import * as XLSX from 'xlsx';
 
 type Period = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
-export function ReportsView({ isAdmin = false }: { isAdmin?: boolean }) {
+export function ReportsView({ 
+  isAdmin = false, 
+  currentUser, 
+  onOpenResetModal 
+}: { 
+  isAdmin?: boolean; 
+  currentUser?: AppUser | null; 
+  onOpenResetModal?: () => void; 
+}) {
+  const isFerdy = isSuperAdminFerdy(currentUser);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<Period>('daily');
@@ -499,6 +509,32 @@ export function ReportsView({ isAdmin = false }: { isAdmin?: boolean }) {
             </div>
           )}
         </>
+      )}
+
+      {/* Super Admin Ferdy Agusta: Pusat Reset Data Database */}
+      {isFerdy && (
+        <div className="bg-gradient-to-br from-rose-900 via-rose-950 to-slate-900 rounded-3xl p-4 sm:p-6 text-white border border-rose-800/80 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+              <h3 className="text-base sm:text-lg font-bold">Zona Super Admin: Pusat Reset Data</h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400 text-amber-950 shadow-xs">
+                Khusus Ferdy Agusta
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-rose-200/90 max-w-2xl leading-relaxed">
+              Pembersihan database sistem: reset riwayat order penjualan, reset menu katalog, reset pengeluaran, reset transaksi kas, atau reset pembukuan baru dengan perlindungan password dan fitur cadangan data (JSON).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenResetModal}
+            className="w-full md:w-auto px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-amber-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all shrink-0 active:scale-95 border border-amber-300"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Buka Menu Reset Data</span>
+          </button>
+        </div>
       )}
 
       {/* Interactive Calendar Modal */}
