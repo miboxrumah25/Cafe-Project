@@ -48,14 +48,14 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen overflow-hidden bg-slate-50 font-sans">
+    <div className="flex flex-col lg:flex-row h-screen h-[100dvh] max-h-[100dvh] overflow-hidden bg-slate-50 font-sans">
       <Sidebar 
         currentTab={currentTab} 
         setTab={setCurrentTab} 
         currentUser={currentUser} 
         onLogout={handleLogout} 
       />
-      <main className={`flex-1 flex flex-col relative ${currentTab === 'pos' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+      <main className={`flex-1 flex flex-col relative min-h-0 ${currentTab === 'pos' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
         {/* If user is not admin (i.e. cashier), only POS and Riwayat Order are permitted */}
         {!isAdmin ? (
           <>

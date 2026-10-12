@@ -322,17 +322,17 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                   const itemSub = isFood ? (item.subCategory || getFoodSubCategory(item.name)) : null;
 
                   return (
-                    <li key={item.id} className="p-4 hover:bg-slate-50 flex items-center justify-between group">
-                      <div className="flex items-center gap-4">
+                    <li key={item.id} className="p-3.5 sm:p-4 hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group">
+                      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                         {item.image ? (
-                          <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-white" />
+                          <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-white shrink-0" />
                         ) : (
-                          <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center">
+                          <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
                             <span className="text-slate-300 text-[10px] font-medium">No pic</span>
                           </div>
                         )}
-                        <div>
-                          <div className="font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-900 flex flex-wrap items-center gap-1.5 leading-snug">
                             <span>{item.name}</span>
                             {isFood ? (
                               <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/60">
@@ -344,25 +344,25 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                               </span>
                             )}
                           </div>
-                          <div className="text-emerald-600 font-semibold text-sm">
-                            Rp. {formatIDR(item.price)}
-                            {item.grabFoodPrice ? <span className="ml-2 text-xs text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Online App: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
+                          <div className="text-emerald-600 font-semibold text-xs sm:text-sm mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>Rp. {formatIDR(item.price)}</span>
+                            {item.grabFoodPrice ? <span className="text-[11px] text-orange-600 font-bold bg-orange-100 px-1.5 py-0.5 rounded">Online App: Rp. {formatIDR(item.grabFoodPrice)}</span> : null}
                           </div>
                         </div>
                       </div>
                       {isAdmin && (
-                        <div className="flex gap-2 opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-2 opacity-100 transition-opacity self-end sm:self-auto shrink-0">
                           <button 
                             onClick={() => handleEdit(item)} 
                             title="Edit Menu"
-                            className="p-2 text-slate-500 hover:text-amber-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-amber-50 active:scale-95"
+                            className="p-2 text-slate-500 hover:text-amber-600 bg-white rounded-xl border border-slate-200 shadow-xs transition-all hover:bg-amber-50 active:scale-95"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button 
                             onClick={() => promptDelete(item)} 
                             title="Hapus Menu"
-                            className="p-2 text-slate-500 hover:text-rose-600 bg-white rounded-xl border border-slate-200 shadow-sm transition-all hover:bg-rose-50 active:scale-95"
+                            className="p-2 text-slate-500 hover:text-rose-600 bg-white rounded-xl border border-slate-200 shadow-xs transition-all hover:bg-rose-50 active:scale-95"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -378,21 +378,21 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
 
       {/* Modal Konfirmasi Hapus Menu (In-app, tanpa blokir popup browser/iframe) */}
       {itemToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
+              <AlertTriangle className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Menu?</h3>
-            <p className="text-slate-600 mb-6 text-sm">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1.5">Hapus Menu?</h3>
+            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm leading-relaxed">
               Apakah Anda yakin ingin menghapus menu <strong className="text-slate-900 font-bold">"{itemToDelete.name}"</strong> dari katalog? Tindakan ini tidak dapat dibatalkan.
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setItemToDelete(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
@@ -400,7 +400,7 @@ export function CatalogView({ isAdmin = false }: { isAdmin?: boolean }) {
                 type="button"
                 disabled={deleting}
                 onClick={confirmDelete}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 {deleting ? 'Menghapus...' : 'Ya, Hapus'}
               </button>

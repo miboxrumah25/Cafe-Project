@@ -545,22 +545,22 @@ export function TransactionsView() {
 
       {/* Confirmation Submit Modal */}
       {confirmSubmit && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-slate-900 mb-4">Konfirmasi Transaksi</h3>
-            <p className="text-slate-600 mb-8">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-2 sm:mb-3">Konfirmasi Transaksi</h3>
+            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm">
               Apakah Anda yakin akan melakukan transaksi ini sebesar <strong className="text-slate-900">Rp. {amount}</strong>?
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 onClick={() => setConfirmSubmit(false)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
               <button
                 onClick={confirmAndSubmit}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 Ya, Lanjutkan
               </button>
@@ -571,15 +571,15 @@ export function TransactionsView() {
 
       {/* Edit Modal */}
       {editingTx && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-slate-900 mb-6">Edit Transaksi</h3>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-4 sm:mb-6">Edit Transaksi</h3>
             
-            <div className="space-y-4 mb-8">
+            <div className="space-y-3 sm:space-y-4 mb-5 sm:mb-6">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Jumlah (Rp)</label>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1.5">Jumlah (Rp)</label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">Rp.</span>
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium text-sm sm:text-base">Rp.</span>
                   <input
                     type="text"
                     value={editAmount}
@@ -587,44 +587,44 @@ export function TransactionsView() {
                       const val = e.target.value.replace(/\D/g, '');
                       setEditAmount(val ? formatIDR(parseInt(val)) : '');
                     }}
-                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none text-lg font-bold"
+                    className="w-full pl-12 pr-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none text-base sm:text-lg font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Nama Pelanggan / Penyetor / Penerima</label>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1.5">Nama Pelanggan / Penyetor / Penerima</label>
                 <input
                   type="text"
                   value={editPersonName}
                   onChange={(e) => setEditPersonName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none text-xs sm:text-sm"
                   placeholder="Nama orang..."
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Catatan</label>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1.5">Catatan</label>
                 <textarea
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none resize-none"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none resize-none text-xs sm:text-sm"
                   rows={3}
                 />
               </div>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 onClick={() => setEditingTx(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
               <button
                 onClick={saveEdit}
                 disabled={savingEdit || !editAmount}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
@@ -635,22 +635,22 @@ export function TransactionsView() {
 
       {/* Delete Confirmation Modal */}
       {txToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-slate-900 mb-4">Hapus Riwayat</h3>
-            <p className="text-slate-600 mb-8">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-2 sm:mb-3">Hapus Riwayat</h3>
+            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm">
               Apakah Anda yakin ingin menghapus riwayat transaksi ini?
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 onClick={() => setTxToDelete(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
               <button
                 onClick={deleteTx}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 Hapus
               </button>
@@ -661,19 +661,19 @@ export function TransactionsView() {
 
       {/* Insufficient Balance Modal */}
       {insufficientBalance.show && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
+              <AlertTriangle className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Laba Tidak Mencukupi</h3>
-            <p className="text-slate-600 mb-6 text-sm">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1.5">Laba Tidak Mencukupi</h3>
+            <p className="text-slate-600 mb-5 text-xs sm:text-sm leading-relaxed">
               Transaksi tidak dapat diproses karena nominal melebihi sisa keuntungan bersih saat ini.<br/><br/>
-              Laba/Keuntungan saat ini: <strong className="text-rose-600 block text-lg mt-1 font-black">Rp. {formatIDR(insufficientBalance.currentSaldo)}</strong>
+              Laba/Keuntungan saat ini: <strong className="text-rose-600 block text-base sm:text-lg mt-1 font-black">Rp. {formatIDR(insufficientBalance.currentSaldo)}</strong>
             </p>
             <button
               onClick={() => setInsufficientBalance({show: false, currentSaldo: 0})}
-              className="w-full py-3 px-4 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors"
+              className="w-full py-2.5 sm:py-3 px-4 rounded-xl font-medium text-white bg-slate-900 hover:bg-slate-800 transition-colors text-xs sm:text-sm shadow-xs"
             >
               Tutup
             </button>

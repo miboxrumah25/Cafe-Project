@@ -656,33 +656,33 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         )}
       </div>
 
-      {/* Receipt Modal */}
+      {/* Receipt Preview Modal */}
       {viewingTx && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 bg-emerald-500 text-white text-center">
-              <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3">
-                <CheckCircle2 className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-4 sm:p-5 bg-emerald-500 text-white text-center shrink-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2">
+                <CheckCircle2 className="w-6 h-6 sm:w-7 sm:h-7" />
               </div>
-              <h3 className="text-xl font-bold mb-1">Detail Order</h3>
-              <p className="text-emerald-100 text-sm">Order: {viewingTx.orderNumber}</p>
+              <h3 className="text-lg sm:text-xl font-bold mb-0.5">Detail Order</h3>
+              <p className="text-emerald-100 text-xs sm:text-sm">Order: {viewingTx.orderNumber}</p>
             </div>
             
-            <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
-              <div className="text-center mb-4">
-                <h2 className="text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
+            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 max-h-[44vh] sm:max-h-[50vh] overflow-y-auto flex-1 min-h-0">
+              <div className="text-center mb-3">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
                 <p className="text-xs text-slate-600 font-medium">Masakan Penuh Cinta</p>
                 <p className="text-[11px] text-slate-500 mt-0.5 whitespace-pre-line leading-relaxed">{getCafeAddress()}</p>
               </div>
               
-              <div className="text-sm text-slate-600 space-y-1 mb-4">
+              <div className="text-xs sm:text-sm text-slate-600 space-y-1 mb-3">
                 <div className="flex justify-between">
                   <span>No Order:</span>
                   <span className="font-bold text-slate-900">{viewingTx.orderNumber}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Tipe:</span>
-                  <span className="font-bold text-slate-900">{viewingTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : viewingTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
+                  <span className="font-bold text-slate-900">{viewingTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : viewingTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
@@ -694,24 +694,24 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </div>
               </div>
               
-              <div className="border-t border-dashed border-slate-300 py-4 my-4 space-y-3">
+              <div className="border-t border-dashed border-slate-300 py-3 my-3 space-y-2.5">
                 {viewingTx.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-sm">
+                  <div key={idx} className="flex justify-between text-xs sm:text-sm">
                     <div>
                       <span className="font-medium text-slate-900">{item.name}</span>
-                      <div className="text-slate-500">{item.qty}x @ Rp. {formatIDR(item.price)}</div>
-                      {item.notes && <div className="text-amber-600 text-xs italic mt-0.5">Catatan: {item.notes}</div>}
+                      <div className="text-slate-500 text-[11px] sm:text-xs">{item.qty}x @ Rp. {formatIDR(item.price)}</div>
+                      {item.notes && <div className="text-amber-600 text-[11px] italic mt-0.5">Catatan: {item.notes}</div>}
                     </div>
                     <span className="font-medium text-slate-900">Rp. {formatIDR(item.subtotal)}</span>
                   </div>
                 ))}
               </div>
               
-              <div className="flex justify-between items-center font-bold text-lg text-slate-900">
+              <div className="flex justify-between items-center font-bold text-base sm:text-lg text-slate-900">
                 <span>TOTAL</span>
                 <span>Rp. {formatIDR(viewingTx.totalAmount)}</span>
               </div>
-              <div className="flex justify-between items-center text-sm text-slate-500 mt-1">
+              <div className="flex justify-between items-center text-xs sm:text-sm text-slate-500 mt-1">
                 <span>METODE</span>
                 <span className={`uppercase font-bold px-2 py-0.5 rounded text-xs ${
                   viewingTx.paymentMethod === 'qris' ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'
@@ -721,7 +721,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               </div>
 
               {viewingTx.paymentMethod === 'cash' && (
-                <div className="mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
+                <div className="mt-2.5 p-2.5 sm:p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
                   <div className="flex justify-between items-center text-slate-700">
                     <span>Nominal Dibayar:</span>
                     <span className="font-bold text-slate-900">
@@ -737,22 +737,22 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </div>
               )}
 
-              <div className="text-center text-xs text-slate-400 mt-4">
+              <div className="text-center text-xs text-slate-400 mt-3 sm:mt-4">
                 Terima Kasih Atas Kunjungannya!<br />Datang Lagi Ya! :)
               </div>
             </div>
             
-            <div className="p-4 bg-white flex flex-col gap-2.5">
+            <div className="p-3 sm:p-4 bg-white flex flex-col gap-2 shrink-0">
               <div className="flex gap-2 sm:gap-3">
                 <button
                   onClick={() => setViewingTx(null)}
-                  className="flex-1 py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+                  className="flex-1 py-2.5 sm:py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
                 >
                   Tutup
                 </button>
                 <button
                   onClick={() => setViewingKitchenTx(viewingTx)}
-                  className="flex-1 py-3 px-2 rounded-xl font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
+                  className="flex-1 py-2.5 sm:py-3 px-2 rounded-xl font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm"
                 >
                   <Eye className="w-4 h-4 text-amber-600" />
                   <span>Struk Dapur</span>
@@ -760,7 +760,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 <button
                   onClick={() => handlePrint(viewingTx)}
                   disabled={printingId === viewingTx.id}
-                  className="flex-1 py-3 px-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm shadow-md shadow-emerald-600/20"
+                  className="flex-1 py-2.5 sm:py-3 px-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm shadow-md shadow-emerald-600/20"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Cetak Kasir</span>
@@ -772,7 +772,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 onClick={() => {
                   printReceiptBrowser(viewingTx);
                 }}
-                className="w-full py-2 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
+                className="w-full py-1.5 sm:py-2 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Cetak Browser / USB
@@ -784,15 +784,15 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
 
       {/* Kitchen Receipt Preview Modal */}
       {viewingKitchenTx && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-5 bg-slate-900 text-white text-center">
-              <h3 className="text-lg font-bold tracking-wider">STRUK DAPUR</h3>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-4 sm:p-5 bg-slate-900 text-white text-center shrink-0">
+              <h3 className="text-base sm:text-lg font-bold tracking-wider">STRUK DAPUR</h3>
               <p className="text-slate-400 text-xs mt-0.5">Pesanan untuk Dapur / Barista (Tanpa Harga)</p>
             </div>
             
-            <div className="p-5 bg-slate-50 border-b border-slate-200 max-h-[60vh] overflow-y-auto">
-              <div className="text-sm text-slate-600 space-y-1 mb-4">
+            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 max-h-[55vh] overflow-y-auto flex-1 min-h-0">
+              <div className="text-xs sm:text-sm text-slate-600 space-y-1 mb-3">
                 <div className="flex justify-between">
                   <span>No Order:</span>
                   <span className="font-bold text-slate-900">{viewingKitchenTx.orderNumber || '-'}</span>
@@ -800,7 +800,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 <div className="flex justify-between">
                   <span>Tipe:</span>
                   <span className="font-bold text-slate-900">
-                    {viewingKitchenTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : viewingKitchenTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}
+                    {viewingKitchenTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : viewingKitchenTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -813,15 +813,15 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </div>
               </div>
               
-              <div className="border-t-2 border-dashed border-slate-300 py-3 my-2 space-y-2.5">
+              <div className="border-t-2 border-dashed border-slate-300 py-3 my-2 space-y-2">
                 <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Daftar Menu:</div>
                 {viewingKitchenTx.items.map((item, idx) => (
-                  <div key={idx} className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                  <div key={idx} className="p-2.5 sm:p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
                     <div className="flex items-start gap-2.5">
                       <span className="bg-slate-900 text-white font-extrabold text-xs px-2.5 py-1 rounded-md shrink-0">
                         {item.qty}x
                       </span>
-                      <div className="flex-1 font-bold text-slate-900 text-sm leading-snug">
+                      <div className="flex-1 font-bold text-slate-900 text-xs sm:text-sm leading-snug">
                         {item.name}
                       </div>
                     </div>
@@ -835,28 +835,28 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
               </div>
 
               {viewingKitchenTx.notes && (
-                <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
+                <div className="mt-3 p-2.5 sm:p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
                   <span className="font-bold">Catatan Khusus: </span>
                   {viewingKitchenTx.notes}
                 </div>
               )}
 
-              <div className="text-center text-[11px] text-slate-400 mt-4 border-t border-dashed border-slate-200 pt-3">
+              <div className="text-center text-[11px] text-slate-400 mt-3 border-t border-dashed border-slate-200 pt-2.5">
                 Harap siapkan pesanan sesuai urutan tiket dapur
               </div>
             </div>
             
-            <div className="p-4 bg-white flex gap-3">
+            <div className="p-3 sm:p-4 bg-white flex gap-2.5 sm:gap-3 shrink-0">
               <button
                 onClick={() => setViewingKitchenTx(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+                className="flex-1 py-2.5 sm:py-3 px-3 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Tutup
               </button>
               <button
                 onClick={() => handlePrintKitchen(viewingKitchenTx)}
                 disabled={printingId === `kitchen-${viewingKitchenTx.id}`}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors text-xs sm:text-sm flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 sm:py-3 px-3 rounded-xl font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors text-xs sm:text-sm flex items-center justify-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
                 <span>Cetak Dapur</span>
@@ -867,34 +867,34 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
       )}
       {/* Edit Transaction Modal */}
       {editingTx && isAdmin && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-lg flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh]">
-            <div className="p-6 bg-amber-500 text-white flex items-center justify-between shrink-0">
-              <h3 className="text-xl font-bold">Edit Pesanan</h3>
-              <div className="bg-white/20 px-3 py-1 rounded-lg text-sm font-bold">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-lg flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh]">
+            <div className="p-4 sm:p-6 bg-amber-500 text-white flex items-center justify-between shrink-0">
+              <h3 className="text-lg sm:text-xl font-bold">Edit Pesanan</h3>
+              <div className="bg-white/20 px-3 py-1 rounded-lg text-xs sm:text-sm font-bold">
                 {editingTx.orderNumber}
               </div>
             </div>
             
-            <div className="p-6 overflow-y-auto flex-1">
-              <div className="space-y-4 mb-6">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+              <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
                 {editCart.map((item, idx) => (
-                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-slate-200 rounded-xl">
+                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 p-3 sm:p-4 border border-slate-200 rounded-xl">
                     <div className="flex-1">
-                      <div className="font-bold text-slate-900">{item.name}</div>
-                      <div className="text-sm text-slate-500">Rp. {formatIDR(item.price)} / item</div>
+                      <div className="font-bold text-slate-900 text-xs sm:text-sm">{item.name}</div>
+                      <div className="text-xs text-slate-500">Rp. {formatIDR(item.price)} / item</div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center justify-between sm:justify-end gap-3">
                       <div className="flex items-center bg-slate-100 rounded-lg p-1">
-                        <button onClick={() => updateEditQty(item.name, -1)} className="w-8 h-8 rounded bg-white shadow-sm flex items-center justify-center text-rose-600 hover:bg-rose-50">
-                          <Minus className="w-4 h-4" />
+                        <button onClick={() => updateEditQty(item.name, -1)} className="w-7 h-7 rounded bg-white shadow-xs flex items-center justify-center text-rose-600 hover:bg-rose-50">
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="w-10 text-center font-bold text-slate-900">{item.qty}</span>
-                        <button onClick={() => updateEditQty(item.name, 1)} className="w-8 h-8 rounded bg-white shadow-sm flex items-center justify-center text-emerald-600 hover:bg-emerald-50">
-                          <Plus className="w-4 h-4" />
+                        <span className="w-8 text-center font-bold text-slate-900 text-xs sm:text-sm">{item.qty}</span>
+                        <button onClick={() => updateEditQty(item.name, 1)} className="w-7 h-7 rounded bg-white shadow-xs flex items-center justify-center text-emerald-600 hover:bg-emerald-50">
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="w-24 text-right font-bold text-slate-900">
+                      <div className="w-20 text-right font-bold text-slate-900 text-xs sm:text-sm">
                         Rp. {formatIDR(item.subtotal)}
                       </div>
                     </div>
@@ -902,10 +902,10 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 ))}
               </div>
 
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">Tambah Item Baru</label>
+              <div className="mb-4 sm:mb-6">
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1.5">Tambah Item Baru</label>
                 <select 
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 outline-none text-xs sm:text-sm bg-white"
                   onChange={(e) => {
                     const selected = catalog.find(c => c.id === e.target.value);
                     if (selected) {
@@ -922,36 +922,36 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 </select>
               </div>
 
-              <div className="border-t border-slate-200 pt-6">
-                <div className="flex justify-between items-center mb-4">
-                  <span className="text-slate-600 font-medium">Metode Pembayaran</span>
+              <div className="border-t border-slate-200 pt-4 sm:pt-6">
+                <div className="flex justify-between items-center mb-3">
+                  <span className="text-slate-600 font-medium text-xs sm:text-sm">Metode Pembayaran</span>
                   <select
                     value={editPaymentMethod}
                     onChange={(e) => setEditPaymentMethod(e.target.value as 'cash' | 'qris')}
-                    className="px-4 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 font-medium text-slate-900"
+                    className="px-3 py-1.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 font-medium text-slate-900 text-xs sm:text-sm bg-white"
                   >
                     <option value="cash">TUNAI</option>
                     <option value="qris">QRIS</option>
                   </select>
                 </div>
-                <div className="flex justify-between items-center text-xl">
+                <div className="flex justify-between items-center text-lg sm:text-xl">
                   <span className="font-bold text-slate-900">TOTAL</span>
                   <span className="font-black text-amber-600">Rp. {formatIDR(editCart.reduce((sum, item) => sum + item.subtotal, 0))}</span>
                 </div>
               </div>
             </div>
             
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex gap-3 shrink-0">
+            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-2.5 sm:gap-3 shrink-0">
               <button
                 onClick={() => setEditingTx(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
               <button
                 onClick={saveEdit}
                 disabled={savingEdit || editCart.length === 0}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
@@ -962,21 +962,21 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
 
       {/* Delete Transaction Confirmation Modal (In-app) */}
       {txToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
+              <AlertTriangle className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Transaksi?</h3>
-            <p className="text-slate-600 mb-6 text-sm">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1.5">Hapus Transaksi?</h3>
+            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm leading-relaxed">
               Apakah Anda yakin ingin menghapus transaksi <strong className="text-slate-900 font-bold">{txToDelete.orderNumber || txToDelete.id}</strong> senilai <strong className="text-emerald-600 font-bold">Rp. {formatIDR(txToDelete.totalAmount)}</strong> secara permanen?
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 type="button"
                 disabled={deletingTx}
                 onClick={() => setTxToDelete(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
@@ -984,7 +984,7 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 type="button"
                 disabled={deletingTx}
                 onClick={confirmDeleteTx}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 {deletingTx ? 'Menghapus...' : 'Ya, Hapus'}
               </button>

@@ -474,21 +474,21 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
 
       {/* Modal Konfirmasi Hapus Karyawan (In-app) */}
       {empToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
+              <AlertTriangle className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Hapus Karyawan?</h3>
-            <p className="text-slate-600 mb-6 text-sm">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1.5">Hapus Karyawan?</h3>
+            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm leading-relaxed">
               Apakah Anda yakin ingin menghapus data karyawan <strong className="text-slate-900 font-bold">"{empToDelete.name}"</strong>? Akun login kasir yang terhubung juga akan dinonaktifkan.
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 type="button"
                 disabled={deletingEmp}
                 onClick={() => setEmpToDelete(null)}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
@@ -496,7 +496,7 @@ export function EmployeesView({ isAdmin }: { isAdmin: boolean }) {
                 type="button"
                 disabled={deletingEmp}
                 onClick={confirmDelete}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-sm shadow-sm"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
               >
                 {deletingEmp ? 'Menghapus...' : 'Ya, Hapus'}
               </button>

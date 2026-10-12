@@ -212,14 +212,14 @@ export function ReportsView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
         
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-white p-1 rounded-xl shadow-sm border border-slate-200">
+          <div className="flex items-center bg-white p-1 rounded-xl shadow-xs border border-slate-200 overflow-x-auto max-w-full">
             {(['daily', 'weekly', 'monthly', 'yearly'] as Period[]).map(p => (
               <button
                 key={p}
                 onClick={() => setPeriod(p)}
-                className={`px-3 lg:px-4 py-2 rounded-lg text-sm font-bold transition-all ${
+                className={`px-2.5 sm:px-3 lg:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${
                   period === p 
-                    ? 'bg-emerald-600 text-white shadow-sm' 
+                    ? 'bg-emerald-600 text-white shadow-xs' 
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
@@ -503,8 +503,8 @@ export function ReportsView({ isAdmin = false }: { isAdmin?: boolean }) {
 
       {/* Interactive Calendar Modal */}
       {showCalendarModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
             {/* Calendar Header */}
             <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">

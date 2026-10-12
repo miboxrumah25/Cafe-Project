@@ -400,122 +400,97 @@ export function PosView() {
   }
 
   return (
-    <div className="flex flex-col md:flex-row h-full bg-slate-50">
+    <div className="flex flex-col md:flex-row h-full min-h-0 bg-slate-50">
       {/* Left side - Menu */}
-      <div className="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto pb-28 md:pb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 md:mb-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Menu Pesanan</h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Tipe saat ini: <strong className="text-slate-800">{orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong>
+      <div className="flex-1 p-3 sm:p-4 md:p-5 lg:p-6 overflow-y-auto pb-28 md:pb-6 min-h-0">
+        <div className="flex flex-col gap-2.5 sm:gap-3 mb-3 sm:mb-4 md:mb-5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-slate-900 leading-tight">Menu Pesanan</h1>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate max-w-[280px] sm:max-w-md">
+                Tipe: <strong className="text-slate-800">{orderType === 'grabfood' ? 'Pesanan Online Aplikasi (Grab/Gojek/Shopee)' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong>
               </p>
             </div>
             
-            <div className="flex items-center gap-1.5 sm:hidden">
-              {/* Tombol Printer untuk Mobile */}
+            {/* Quick Action Buttons (Printer & Open Cash Drawer) */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Tombol Status & Pengaturan Printer */}
               <button
                 type="button"
                 onClick={() => setShowPrinterModal(true)}
-                className={`p-2 rounded-xl text-xs font-bold border flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
                   printerStatus.isConnected
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100 shadow-xs'
                     : printerStatus.isPaired
-                    ? 'bg-blue-50 text-blue-800 border-blue-300'
-                    : 'bg-white text-slate-700 border-slate-200'
+                    ? 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100 shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 shadow-xs'
                 }`}
-                title={printerStatus.isPaired ? `Printer: ${printerStatus.deviceName || 'Tersimpan'}` : 'Hubungkan Printer Bluetooth'}
+                title="Pengaturan & Status Printer Bluetooth Auto-Print"
               >
-                <Printer className={`w-4 h-4 ${printerStatus.isConnected ? 'text-emerald-600' : printerStatus.isPaired ? 'text-blue-600' : 'text-slate-500'}`} />
+                <div className="relative">
+                  <Printer className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${printerStatus.isConnected ? 'text-emerald-600' : printerStatus.isPaired ? 'text-blue-600' : 'text-slate-500'}`} />
+                  {printerStatus.isConnected && (
+                    <span className="absolute -top-1 -right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping" />
+                  )}
+                </div>
+                <span className="truncate max-w-[90px] sm:max-w-[130px]">
+                  {printerStatus.isConnected
+                    ? printerStatus.deviceName || 'Printer Aktif'
+                    : printerStatus.isPaired
+                    ? printerStatus.deviceName || 'Printer Siap'
+                    : 'Pair Printer'}
+                </span>
               </button>
 
-              {/* Tombol Open Cash Drawer untuk Mobile */}
+              {/* Tombol Open Cash Drawer */}
               <button
                 type="button"
                 onClick={handleOpenCashDrawer}
                 disabled={openingDrawer}
-                className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-sm flex items-center gap-1.5 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+                className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-xs flex items-center gap-1.5 transition-all shrink-0 cursor-pointer disabled:opacity-50"
                 title="Buka Laci Kasir (Cash Drawer)"
               >
-                <Coins className="w-3.5 h-3.5" />
+                <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>{openingDrawer ? 'Buka...' : 'Open Cash Drawer'}</span>
               </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            {/* Tombol Status & Pengaturan Printer untuk Desktop */}
+          {/* Order Type Toggle Tabs */}
+          <div className="flex bg-white rounded-xl shadow-xs border border-slate-200 p-1 overflow-x-auto max-w-full shrink-0">
             <button
               type="button"
-              onClick={() => setShowPrinterModal(true)}
-              className={`hidden sm:flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border items-center gap-2 transition-all shrink-0 cursor-pointer ${
-                printerStatus.isConnected
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100 shadow-sm'
-                  : printerStatus.isPaired
-                  ? 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100 shadow-sm'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 shadow-sm'
+              onClick={() => handleOrderTypeChange('dine-in')}
+              className={`flex-1 min-w-fit px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap text-center ${
+                orderType === 'dine-in' 
+                  ? 'bg-slate-900 text-white shadow-xs' 
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
-              title="Pengaturan & Status Printer Bluetooth Auto-Print"
             >
-              <div className="relative">
-                <Printer className={`w-4 h-4 ${printerStatus.isConnected ? 'text-emerald-600' : printerStatus.isPaired ? 'text-blue-600' : 'text-slate-500'}`} />
-                {printerStatus.isConnected && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
-                )}
-              </div>
-              <span className="truncate max-w-[140px]">
-                {printerStatus.isConnected
-                  ? printerStatus.deviceName || 'Printer Aktif'
-                  : printerStatus.isPaired
-                  ? printerStatus.deviceName || 'Printer Tersimpan'
-                  : 'Pair Printer'}
-              </span>
+              Makan di Tempat
             </button>
-
-            {/* Tombol Open Cash Drawer untuk Desktop/Tablet */}
             <button
               type="button"
-              onClick={handleOpenCashDrawer}
-              disabled={openingDrawer}
-              className="hidden sm:flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-sm items-center gap-2 transition-all shrink-0 cursor-pointer disabled:opacity-50"
-              title="Buka Laci Kasir (Cash Drawer)"
+              onClick={() => handleOrderTypeChange('takeaway')}
+              className={`flex-1 min-w-fit px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap text-center ${
+                orderType === 'takeaway' 
+                  ? 'bg-slate-900 text-white shadow-xs' 
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
             >
-              <Coins className="w-4 h-4" />
-              <span>{openingDrawer ? 'Membuka Laci...' : 'Open Cash Drawer'}</span>
+              Dibungkus
             </button>
-
-            <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-x-auto shrink-0">
-              <button
-                onClick={() => handleOrderTypeChange('dine-in')}
-                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                  orderType === 'dine-in' 
-                    ? 'bg-slate-900 text-white shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Makan di Tempat
-              </button>
-              <button
-                onClick={() => handleOrderTypeChange('takeaway')}
-                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                  orderType === 'takeaway' 
-                    ? 'bg-slate-900 text-white shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Dibungkus
-              </button>
-              <button
-                onClick={() => handleOrderTypeChange('grabfood')}
-                className={`px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
-                  orderType === 'grabfood' 
-                    ? 'bg-emerald-700 text-white shadow-sm' 
-                    : 'text-emerald-700 hover:bg-emerald-50'
-                }`}
-              >
-                Pesanan Online Aplikasi (grab, gojek, atau shopee)
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => handleOrderTypeChange('grabfood')}
+              className={`flex-1 min-w-fit px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap text-center ${
+                orderType === 'grabfood' 
+                  ? 'bg-emerald-700 text-white shadow-xs' 
+                  : 'text-emerald-700 hover:bg-emerald-50'
+              }`}
+            >
+              Online (Grab/Gojek/Shopee)
+            </button>
           </div>
         </div>
         
@@ -589,12 +564,12 @@ export function PosView() {
                       {catItems.length}
                     </span>
                   </h2>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 md:gap-3.5">
                     {catItems.map(item => (
                       <button
                         key={item.id}
                         onClick={() => addToCart(item)}
-                        className={`bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 ${config.hover} hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full`}
+                        className={`bg-white p-2.5 sm:p-3 rounded-xl sm:rounded-2xl shadow-xs border border-slate-200 ${config.hover} hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full`}
                       >
                         {item.image ? (
                           <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
@@ -604,7 +579,7 @@ export function PosView() {
                           </div>
                         )}
                         <div className="flex flex-col justify-between flex-1 w-full">
-                          <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
+                          <span className="font-semibold text-slate-800 text-xs sm:text-sm line-clamp-2 leading-snug">{item.name}</span>
                           <span className="text-emerald-700 font-bold text-xs sm:text-sm mt-1">
                             Rp. {formatIDR(orderType === 'grabfood' && item.grabFoodPrice ? item.grabFoodPrice : item.price)}
                           </span>
@@ -626,14 +601,14 @@ export function PosView() {
                     {items.filter(i => i.category === 'minuman').length}
                   </span>
                 </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 md:gap-3.5">
                   {items.filter(i => i.category === 'minuman').map(item => {
                     const isTehTawar = isTehTawarSpecial(item);
                     return (
                       <button
                         key={item.id}
                         onClick={() => addToCart(item)}
-                        className="bg-white p-3 md:p-3 rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full"
+                        className="bg-white p-2.5 sm:p-3 rounded-xl sm:rounded-2xl shadow-xs border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all text-left flex flex-col relative cursor-pointer active:scale-[0.98] h-full"
                       >
                         {item.image ? (
                           <img src={item.image} alt={item.name} className="w-full aspect-video object-cover rounded-lg mb-2 bg-slate-100" />
@@ -643,7 +618,7 @@ export function PosView() {
                           </div>
                         )}
                         <div className="flex flex-col justify-between flex-1 w-full">
-                          <span className="font-semibold text-slate-800 text-xs sm:text-sm md:text-base line-clamp-2 leading-snug">{item.name}</span>
+                          <span className="font-semibold text-slate-800 text-xs sm:text-sm line-clamp-2 leading-snug">{item.name}</span>
                           {isTehTawar ? (
                             <div className="mt-1 flex flex-col gap-0.5">
                               <span className="text-emerald-700 font-bold text-xs sm:text-sm">
@@ -670,9 +645,9 @@ export function PosView() {
       </div>
 
       {/* Desktop & Tablet Sidebar - Cart */}
-      <div className="hidden md:flex w-72 lg:w-88 xl:w-96 bg-white border-l border-slate-200 flex-col shadow-xl z-10 shrink-0 h-auto">
-        <div className="p-3 md:p-5 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg md:text-xl font-bold text-slate-900">Pesanan Saat Ini</h2>
+      <div className="hidden md:flex w-72 lg:w-80 xl:w-96 bg-white border-l border-slate-200 flex-col shadow-xl z-10 shrink-0 h-full max-h-full min-h-0">
+        <div className="p-3 md:p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <h2 className="text-base md:text-lg font-bold text-slate-900">Pesanan Saat Ini</h2>
           <button
             type="button"
             onClick={handleOpenCashDrawer}
@@ -685,7 +660,7 @@ export function PosView() {
           </button>
         </div>
         
-        <div className="flex-1 overflow-y-auto p-3 md:p-5 space-y-3 md:space-y-4 bg-white">
+        <div className="flex-1 overflow-y-auto min-h-0 p-3 md:p-4 space-y-3 bg-white">
           <div className="mb-2">
             <div className="flex justify-between items-center mb-1">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -972,15 +947,15 @@ export function PosView() {
 
       {/* Cash Payment Modal */}
       {showCashModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm sm:max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm sm:max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-3 sm:mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
                   <Banknote className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">Pembayaran Tunai</h3>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900">Pembayaran Tunai</h3>
                   <p className="text-xs text-slate-500">Hitung nominal bayar & kembalian</p>
                 </div>
               </div>
@@ -993,7 +968,7 @@ export function PosView() {
             </div>
 
             {/* Total Tagihan */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 flex justify-between items-center">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 sm:p-4 mb-3 sm:mb-4 flex justify-between items-center">
               <span className="text-xs sm:text-sm font-semibold text-slate-600">Total Tagihan:</span>
               <span className="text-lg sm:text-xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
             </div>
@@ -1102,8 +1077,8 @@ export function PosView() {
 
       {/* Variant Selection Modal */}
       {selectedDrink && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200">
             <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-1">Pilih Varian</h3>
             <p className="text-slate-500 mb-5 font-medium text-sm sm:text-base">{selectedDrink.name}</p>
             
@@ -1111,7 +1086,7 @@ export function PosView() {
               <button
                 type="button"
                 onClick={() => addToCart(selectedDrink, 'panas')}
-                className="py-5 px-3 rounded-2xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
+                className="py-4 sm:py-5 px-3 rounded-2xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
               >
                 <span className="text-base sm:text-lg font-bold">Panas</span>
                 <span className="text-xs font-semibold text-amber-800 bg-white/90 px-2.5 py-0.5 rounded-full border border-amber-200">
@@ -1121,7 +1096,7 @@ export function PosView() {
               <button
                 type="button"
                 onClick={() => addToCart(selectedDrink, 'dingin')}
-                className="py-5 px-3 rounded-2xl font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
+                className="py-4 sm:py-5 px-3 rounded-2xl font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 transition-all flex flex-col items-center justify-center gap-1.5 active:scale-95 shadow-sm cursor-pointer"
               >
                 <span className="text-base sm:text-lg font-bold">Dingin / Es</span>
                 <span className="text-xs font-semibold text-sky-800 bg-white/90 px-2.5 py-0.5 rounded-full border border-sky-200">
@@ -1143,21 +1118,21 @@ export function PosView() {
 
       {/* QRIS Modal */}
       {showQris && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl">
-            <h3 className="text-2xl font-bold text-slate-900 mb-2">Scan QRIS</h3>
-            <p className="text-slate-500 mb-6">Total: <strong className="text-slate-900">Rp. {formatIDR(total)}</strong></p>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm sm:max-w-md w-full max-h-[92vh] overflow-y-auto flex flex-col text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-1">Scan QRIS</h3>
+            <p className="text-slate-500 mb-3 sm:mb-4 text-xs sm:text-sm">Total: <strong className="text-slate-900 text-sm sm:text-base">Rp. {formatIDR(total)}</strong></p>
             
-            <div className="w-full bg-slate-100 rounded-2xl mb-8 border-2 border-dashed border-slate-300 p-2 overflow-hidden">
-              <img src="/qris.jpeg" alt="QRIS Kedai Cle & Gema" className="w-full h-auto object-contain" />
+            <div className="w-full max-h-[38vh] sm:max-h-[46vh] bg-slate-50 rounded-2xl mb-4 sm:mb-6 border-2 border-dashed border-slate-300 p-2 flex items-center justify-center overflow-hidden">
+              <img src="/qris.jpeg" alt="QRIS Kedai Cle & Gema" className="max-h-[35vh] sm:max-h-[42vh] w-auto max-w-full object-contain" />
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3 mt-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setShowQris(false)}
                 disabled={processing}
-                className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 transition-colors"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
@@ -1165,7 +1140,7 @@ export function PosView() {
                 type="button"
                 onClick={() => finalizeTransaction('qris')}
                 disabled={processing}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 shadow-md shadow-rose-600/20 active:scale-[0.98]"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 shadow-md shadow-rose-600/20 active:scale-[0.98] text-xs sm:text-sm"
               >
                 {processing ? (
                   <>
@@ -1183,31 +1158,31 @@ export function PosView() {
 
       {/* Success / Receipt Modal */}
       {showSuccess && completedTx && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 bg-emerald-500 text-white text-center">
-              <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3">
-                <CheckCircle2 className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-4 sm:p-5 bg-emerald-500 text-white text-center shrink-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2 sm:mb-2.5">
+                <CheckCircle2 className="w-6 h-6 sm:w-7 sm:h-7" />
               </div>
-              <h3 className="text-xl font-bold mb-1">Pembayaran Berhasil!</h3>
-              <p className="text-emerald-100 text-sm">Order: {completedTx.orderNumber}</p>
+              <h3 className="text-lg sm:text-xl font-bold mb-0.5">Pembayaran Berhasil!</h3>
+              <p className="text-emerald-100 text-xs sm:text-sm">Order: {completedTx.orderNumber}</p>
             </div>
             
-            <div className="p-6 bg-slate-50 border-b border-slate-200 max-h-[50vh] overflow-y-auto">
-              <div className="text-center mb-4">
-                <h2 className="text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
+            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 max-h-[44vh] sm:max-h-[48vh] overflow-y-auto flex-1 min-h-0">
+              <div className="text-center mb-3">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-wide">KEDAI CLE AND GEMA</h2>
                 <p className="text-xs text-slate-600 font-medium">Masakan Penuh Cinta</p>
                 <p className="text-[11px] text-slate-500 mt-0.5 whitespace-pre-line leading-relaxed">{getCafeAddress()}</p>
               </div>
               
-              <div className="text-sm text-slate-600 space-y-1 mb-4">
+              <div className="text-xs sm:text-sm text-slate-600 space-y-1 mb-3">
                 <div className="flex justify-between">
                   <span>No Order:</span>
                   <span className="font-bold text-slate-900">{completedTx.orderNumber}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Tipe:</span>
-                  <span className="font-bold text-slate-900">{completedTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : completedTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
+                  <span className="font-bold text-slate-900">{completedTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : completedTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
@@ -1219,30 +1194,30 @@ export function PosView() {
                 </div>
               </div>
               
-              <div className="border-t border-dashed border-slate-300 py-4 my-4 space-y-3">
+              <div className="border-t border-dashed border-slate-300 py-3 my-3 space-y-2.5">
                 {completedTx.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-sm">
+                  <div key={idx} className="flex justify-between text-xs sm:text-sm">
                     <div>
                       <span className="font-medium text-slate-900">{item.name}</span>
-                      <div className="text-slate-500">{item.qty}x @ Rp. {formatIDR(item.price)}</div>
-                      {item.notes && <div className="text-amber-600 text-xs italic mt-0.5">Catatan: {item.notes}</div>}
+                      <div className="text-slate-500 text-[11px] sm:text-xs">{item.qty}x @ Rp. {formatIDR(item.price)}</div>
+                      {item.notes && <div className="text-amber-600 text-[11px] italic mt-0.5">Catatan: {item.notes}</div>}
                     </div>
                     <span className="font-medium text-slate-900">Rp. {formatIDR(item.subtotal)}</span>
                   </div>
                 ))}
               </div>
               
-              <div className="flex justify-between items-center font-bold text-lg text-slate-900">
+              <div className="flex justify-between items-center font-bold text-base sm:text-lg text-slate-900">
                 <span>TOTAL</span>
                 <span>Rp. {formatIDR(completedTx.totalAmount)}</span>
               </div>
-              <div className="flex justify-between items-center text-sm text-slate-500 mt-1">
+              <div className="flex justify-between items-center text-xs sm:text-sm text-slate-500 mt-1">
                 <span>METODE</span>
                 <span className="uppercase font-semibold text-slate-700">{completedTx.paymentMethod === 'cash' ? 'TUNAI' : completedTx.paymentMethod.toUpperCase()}</span>
               </div>
 
               {completedTx.paymentMethod === 'cash' && (
-                <div className="mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
+                <div className="mt-2.5 p-2.5 sm:p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs sm:text-sm space-y-1">
                   <div className="flex justify-between items-center text-slate-700">
                     <span>Nominal Dibayar:</span>
                     <span className="font-bold text-slate-900">
@@ -1259,7 +1234,7 @@ export function PosView() {
               )}
 
               {completedTx.paymentMethod === 'qris' && (
-                <div className="mt-2.5 p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs sm:text-sm flex items-center justify-between">
+                <div className="mt-2.5 p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs sm:text-sm flex items-center justify-between">
                   <span className="font-semibold text-rose-800">Status Pembayaran:</span>
                   <span className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold text-xs tracking-wide">
                     LUNAS (QRIS)
@@ -1267,26 +1242,26 @@ export function PosView() {
                 </div>
               )}
 
-              <div className="text-center text-xs text-slate-400 mt-4">
+              <div className="text-center text-xs text-slate-400 mt-3 sm:mt-4">
                 Terima Kasih Atas Kunjungannya!<br />Datang Lagi Ya! :)
               </div>
             </div>
             
-            <div className="p-4 bg-white flex flex-col gap-2.5">
+            <div className="p-3 sm:p-4 bg-white flex flex-col gap-2 shrink-0">
               {/* Status Printer Bluetooth Auto-Print */}
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+              <div className="flex items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${printerStatus.isConnected ? 'bg-emerald-500 animate-pulse' : printerStatus.isPaired ? 'bg-blue-500' : 'bg-slate-300'}`} />
                   <div className="truncate text-left">
-                    <span className="font-bold text-slate-800">
+                    <span className="font-bold text-slate-800 text-[11px] sm:text-xs">
                       {printerStatus.isConnected
                         ? `Printer Aktif (${printerStatus.deviceName || 'Thermal'})`
                         : printerStatus.isPaired
                         ? `Tersimpan: ${printerStatus.deviceName || 'Thermal'}`
                         : 'Belum Terhubung Bluetooth'}
                     </span>
-                    <span className="text-slate-500 block text-[11px]">
-                      {printerStatus.isPaired ? 'Langsung cetak otomatis tanpa pilih Bluetooth lagi' : 'Cukup pairing 1x saat cetak pertama'}
+                    <span className="text-slate-500 block text-[10px] sm:text-[11px]">
+                      {printerStatus.isPaired ? 'Langsung cetak otomatis tanpa dialog' : 'Cukup pairing 1x di awal'}
                     </span>
                   </div>
                 </div>
@@ -1313,7 +1288,7 @@ export function PosView() {
                       });
                     }
                   }}
-                  className="py-3 px-3 rounded-xl font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
+                  className="py-2.5 sm:py-3 px-3 rounded-xl font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
                 >
                   <Printer className="w-4 h-4 text-slate-600" />
                   Struk Dapur
@@ -1331,14 +1306,14 @@ export function PosView() {
                       });
                     }
                   }}
-                  className="py-3 px-3 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
+                  className="py-2.5 sm:py-3 px-3 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition-colors flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-[0.98]"
                 >
                   <Printer className="w-4 h-4 text-white" />
                   Struk Kasir
                 </button>
               </div>
 
-              <div className="mb-2">
+              <div className="mb-1">
                 <button
                   type="button"
                   onClick={handleOpenCashDrawer}
@@ -1365,10 +1340,10 @@ export function PosView() {
                       });
                     }
                   }}
-                  className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
+                  className="flex-1 py-1.5 sm:py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200 transition-colors flex items-center justify-center gap-1"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  Cetak Browser / USB
+                  Cetak Browser
                 </button>
                 <button
                   type="button"
@@ -1377,7 +1352,7 @@ export function PosView() {
                     setCompletedTx(null);
                     setOrderType(null);
                   }}
-                  className="flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors text-center"
+                  className="flex-1 py-1.5 sm:py-2 px-2.5 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors text-center"
                 >
                   Pesanan Baru
                 </button>
@@ -1388,20 +1363,20 @@ export function PosView() {
       )}
       {/* Modal Konfirmasi Ganti Tipe Order */}
       {pendingOrderType && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
-            <div className="w-14 h-14 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <AlertCircle className="w-8 h-8" />
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
+              <AlertCircle className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900 mb-2">Ganti Tipe Order?</h3>
-            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-1.5">Ganti Tipe Order?</h3>
+            <p className="text-xs sm:text-sm text-slate-500 mb-5 sm:mb-6 leading-relaxed">
               Mengganti tipe order akan <strong>mengosongkan keranjang pesanan saat ini</strong>. Apakah Anda yakin ingin melanjutkan?
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setPendingOrderType(null)}
-                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors text-sm"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors text-xs sm:text-sm"
               >
                 Batal
               </button>
@@ -1412,7 +1387,7 @@ export function PosView() {
                   setCart([]);
                   setPendingOrderType(null);
                 }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors text-sm shadow-sm"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors text-xs sm:text-sm shadow-sm"
               >
                 Lanjutkan
               </button>
@@ -1423,8 +1398,8 @@ export function PosView() {
 
       {/* Modal Pengaturan Printer Bluetooth Auto-Print */}
       {showPrinterModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100 relative">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100 relative">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
