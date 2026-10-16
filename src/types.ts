@@ -57,6 +57,11 @@ export interface Transaction {
   type: 'sale' | 'purchase' | 'capital_in' | 'capital_out' | 'salary';
   category?: 'Bahan Baku' | 'Operasional' | 'Modal' | 'Penarikan' | 'Gaji';
   notes?: string;
+  subtotal?: number;
+  discountAmount?: number;
+  discountType?: 'nominal' | 'percent';
+  discountValue?: number;
+  discountReason?: string;
   totalAmount: number;
   paymentMethod: 'cash' | 'qris' | 'none';
   cashPaid?: number;

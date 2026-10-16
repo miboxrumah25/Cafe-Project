@@ -1,14 +1,24 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { Transaction, TransactionItem, CatalogItem } from '../types';
+import { Transaction, TransactionItem, CatalogItem, AppUser } from '../types';
 import { format, subDays, isValid } from 'date-fns';
-import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle } from 'lucide-react';
+import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle, ShieldAlert, X, ShieldCheck } from 'lucide-react';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
+import { isSuperAdminFerdy, getActiveUser } from '../lib/auth';
 
-export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
+interface HistoryViewProps {
+  isAdmin?: boolean;
+  currentUser?: AppUser | null;
+}
+
+export function HistoryView({ isAdmin = false, currentUser = null }: HistoryViewProps) {
+  // Super Admin check: Strictly limited to Ferdy Agusta
+  const activeUser = currentUser || getActiveUser();
+  const isFerdy = isSuperAdminFerdy(activeUser);
+
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -18,9 +28,11 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   const [viewingTx, setViewingTx] = useState<Transaction | null>(null);
   const [viewingKitchenTx, setViewingKitchenTx] = useState<Transaction | null>(null);
   
-  // Modal state for deleting transaction (avoids window.confirm)
+  // Modal state for deleting transaction - EXCLUSIVELY for Super Admin Ferdy Agusta
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [deletingTx, setDeletingTx] = useState(false);
+  const [deleteReason, setDeleteReason] = useState<string>('Salah input pesanan');
+  const [successDeleteNotice, setSuccessDeleteNotice] = useState<string | null>(null);
 
   // Date filtering state - defaults to today so cashier immediately sees today's orders
   const todayStr = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
@@ -58,8 +70,8 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
       });
       // Sort desc client-side
       fetched.sort((a, b) => {
-        const timeA = (a.inputDate || a.createdAt)?.toMillis() || 0;
-        const timeB = (b.inputDate || b.createdAt)?.toMillis() || 0;
+        const timeA = (a.inputDate || a.createdAt)?.toMillis?.() || 0;
+        const timeB = (b.inputDate || b.createdAt)?.toMillis?.() || 0;
         return timeB - timeA;
       });
       setTransactions(fetched);
@@ -174,26 +186,49 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const promptDeleteTx = (t: Transaction) => {
-    if (!isAdmin) return;
+    // STRICT AUTHORIZATION: Exclusive to Super Admin Ferdy Agusta
+    if (!isFerdy) {
+      console.warn('Penghapusan order hanya dapat dilakukan oleh Super Admin Ferdy Agusta.');
+      return;
+    }
+    setDeleteReason('Salah input pesanan');
     setTxToDelete(t);
   };
 
   const confirmDeleteTx = async () => {
-    if (!isAdmin || !txToDelete) return;
+    // STRICT AUTHORIZATION: Exclusive to Super Admin Ferdy Agusta
+    if (!isFerdy || !txToDelete) return;
     setDeletingTx(true);
     try {
       await deleteDoc(doc(db, 'transactions', txToDelete.id!));
+      
+      const orderNum = txToDelete.orderNumber || txToDelete.id || 'Order';
+      const custName = txToDelete.customerName || 'Pelanggan Umum';
+      const orderTotal = txToDelete.totalAmount || 0;
+
+      // Complete audit log for accounting accountability
       logActivity({
         action: 'TRANSACTION_DELETE',
         category: 'transaksi',
-        description: `Menghapus transaksi ${txToDelete.orderNumber || txToDelete.id} senilai Rp. ${formatIDR(txToDelete.totalAmount || 0)} a.n. ${txToDelete.customerName || 'Pelanggan'}`,
+        description: `[SUPER ADMIN FERDY AGUSTA] Menghapus orderan ${orderNum} senilai Rp. ${formatIDR(orderTotal)} a.n. ${custName} - Alasan: ${deleteReason || 'Salah input pesanan'}`,
         details: {
-          orderNumber: txToDelete.orderNumber,
-          totalAmount: txToDelete.totalAmount,
-          customerName: txToDelete.customerName
+          authorizedBy: 'Ferdy Agusta (Super Admin)',
+          orderNumber: orderNum,
+          totalAmount: orderTotal,
+          customerName: custName,
+          paymentMethod: txToDelete.paymentMethod,
+          itemsCount: txToDelete.items?.length || 0,
+          items: txToDelete.items?.map(i => `${i.qty}x ${i.name} (Rp. ${formatIDR(i.subtotal)})`).join(', '),
+          reason: deleteReason || 'Salah input pesanan',
+          deletedAt: new Date().toISOString()
         }
       });
+
       setTxToDelete(null);
+      setSuccessDeleteNotice(`Order ${orderNum} a.n. ${custName} (Rp. ${formatIDR(orderTotal)}) berhasil dihapus dari sistem oleh Ferdy Agusta.`);
+      setTimeout(() => {
+        setSuccessDeleteNotice(null);
+      }, 6000);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'transactions');
     } finally {
@@ -308,8 +343,23 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
     <div className="p-3.5 sm:p-6 md:p-8 max-w-6xl w-full mx-auto space-y-4 sm:space-y-6 bg-slate-50 min-h-full overflow-x-hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Riwayat Order</h1>
-          <p className="text-slate-500 mt-1 text-xs sm:text-sm">Daftar semua orderan masuk, klasifikasi pembayaran, dan cetak ulang struk.</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Riwayat Order</h1>
+            {isFerdy && (
+              <span className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                <ShieldCheck className="w-3.5 h-3.5 text-rose-600" />
+                Super Admin Ferdy Agusta
+              </span>
+            )}
+          </div>
+          <p className="text-slate-500 mt-1 text-xs sm:text-sm">
+            Daftar semua orderan masuk, klasifikasi pembayaran, dan cetak ulang struk.
+            {isFerdy && (
+              <span className="text-rose-600 font-medium ml-1">
+                (Akses hapus order aktif)
+              </span>
+            )}
+          </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 max-w-lg w-full">
           <div className="relative flex-1">
@@ -343,6 +393,28 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
           </div>
         </div>
       </div>
+
+      {/* Success Notification for Order Deletion */}
+      {successDeleteNotice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-xs sm:text-sm shadow-xs animate-in fade-in duration-200">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-emerald-900">Order Berhasil Dihapus</p>
+              <p className="text-emerald-700 text-xs truncate">{successDeleteNotice}</p>
+            </div>
+          </div>
+          <button 
+            type="button"
+            onClick={() => setSuccessDeleteNotice(null)} 
+            className="text-emerald-700 hover:text-emerald-900 p-1 hover:bg-emerald-100/50 rounded-lg transition-colors cursor-pointer shrink-0 ml-2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Date Selector Toolbar */}
       <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -613,6 +685,12 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                       {t.customerName || 'Pelanggan Umum'}
                     </span>
 
+                    {t.discountAmount && t.discountAmount > 0 ? (
+                      <span className="bg-rose-50 text-rose-700 font-bold px-2 py-0.5 rounded-md text-[11px] border border-rose-200 flex items-center gap-1">
+                        Diskon: -Rp. {formatIDR(t.discountAmount)}
+                      </span>
+                    ) : null}
+
                     <span className="text-[11px] text-slate-400">
                       • {t.createdAt ? format((t.inputDate || t.createdAt).toDate(), 'dd MMM, HH:mm') : '-'}
                     </span>
@@ -631,6 +709,11 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                     <div className="text-base sm:text-lg font-black text-emerald-600">
                       Rp. {formatIDR(t.totalAmount)}
                     </div>
+                    {t.discountAmount && t.discountAmount > 0 ? (
+                      <div className="text-[11px] text-slate-400 line-through">
+                        Rp. {formatIDR(t.subtotal || (t.totalAmount + t.discountAmount))}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -643,24 +726,24 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                       <span>Lihat</span>
                     </button>
                     {isAdmin && (
-                      <>
-                        <button
-                          onClick={() => startEditing(t)}
-                          className="flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
-                          title="Edit Pesanan (Admin)"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Edit</span>
-                        </button>
-                        <button
-                          onClick={() => promptDeleteTx(t)}
-                          className="flex items-center gap-1 bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
-                          title="Hapus Transaksi (Admin)"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Hapus</span>
-                        </button>
-                      </>
+                      <button
+                        onClick={() => startEditing(t)}
+                        className="flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer"
+                        title="Edit Pesanan (Admin)"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Edit</span>
+                      </button>
+                    )}
+                    {isFerdy && (
+                      <button
+                        onClick={() => promptDeleteTx(t)}
+                        className="flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 hover:border-rose-300 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs"
+                        title="Hapus Orderan - Khusus Super Admin Ferdy Agusta"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                        <span className="hidden sm:inline">Hapus</span>
+                      </button>
                     )}
                     <button
                       onClick={() => handlePrint(t)}
@@ -729,7 +812,20 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                   </div>
                 ))}
               </div>
-              
+
+              {viewingTx.discountAmount && viewingTx.discountAmount > 0 ? (
+                <div className="space-y-1 mb-2 pb-2 border-b border-slate-200 text-xs">
+                  <div className="flex justify-between text-slate-500">
+                    <span>Subtotal:</span>
+                    <span>Rp. {formatIDR(viewingTx.subtotal || (viewingTx.totalAmount + viewingTx.discountAmount))}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-600 font-medium">
+                    <span>Diskon{viewingTx.discountType === 'percent' && viewingTx.discountValue ? ` (${viewingTx.discountValue}%)` : ''}{viewingTx.discountReason ? ` - ${viewingTx.discountReason}` : ''}:</span>
+                    <span className="font-bold">-Rp. {formatIDR(viewingTx.discountAmount)}</span>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="flex justify-between items-center font-bold text-base sm:text-lg text-slate-900">
                 <span>TOTAL</span>
                 <span>Rp. {formatIDR(viewingTx.totalAmount)}</span>
@@ -800,6 +896,21 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
                 <Printer className="w-3.5 h-3.5" />
                 Cetak Browser / USB
               </button>
+
+              {isFerdy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingTx;
+                    setViewingTx(null);
+                    promptDeleteTx(target);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Hapus Order Ini (Khusus Super Admin)</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -983,33 +1094,148 @@ export function HistoryView({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
       )}
 
-      {/* Delete Transaction Confirmation Modal (In-app) */}
-      {txToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
-          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4">
-              <AlertTriangle className="w-7 h-7 sm:w-8 sm:h-8" />
-            </div>
-            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1.5">Hapus Transaksi?</h3>
-            <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm leading-relaxed">
-              Apakah Anda yakin ingin menghapus transaksi <strong className="text-slate-900 font-bold">{txToDelete.orderNumber || txToDelete.id}</strong> senilai <strong className="text-emerald-600 font-bold">Rp. {formatIDR(txToDelete.totalAmount)}</strong> secara permanen?
-            </p>
-            <div className="flex gap-2.5 sm:gap-3">
+      {/* Delete Order Confirmation Modal - STRICTLY EXCLUSIVE for Super Admin Ferdy Agusta */}
+      {txToDelete && isFerdy && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100 flex flex-col text-left">
+            {/* Header with Super Admin Badge */}
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900 leading-tight">Hapus Orderan</h3>
+                  <div className="flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md mt-0.5 w-fit border border-rose-200/60">
+                    <ShieldAlert className="w-3 h-3 text-rose-600" />
+                    <span>Khusus Super Admin: Ferdy Agusta</span>
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 disabled={deletingTx}
                 onClick={() => setTxToDelete(null)}
-                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm"
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-slate-600 text-xs sm:text-sm mb-4 leading-relaxed">
+              Orderan berikut akan dihapus secara permanen dari sistem untuk mengoreksi kesalahan input data:
+            </p>
+
+            {/* Order Summary Card */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5 mb-4 text-xs sm:text-sm">
+              <div className="flex justify-between items-center border-b border-slate-200/80 pb-2">
+                <span className="text-slate-500 font-medium">No Order:</span>
+                <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200 text-xs">
+                  {txToDelete.orderNumber || txToDelete.id}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Pelanggan:</span>
+                <span className="font-bold text-slate-900 flex items-center gap-1">
+                  <User className="w-3.5 h-3.5 text-slate-400" />
+                  {txToDelete.customerName || 'Pelanggan Umum'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Waktu:</span>
+                <span className="text-slate-700 font-medium">
+                  {txToDelete.createdAt ? format((txToDelete.inputDate || txToDelete.createdAt).toDate(), 'dd/MM/yyyy HH:mm') : '-'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Metode & Tipe:</span>
+                <span className="font-bold text-slate-800">
+                  {txToDelete.paymentMethod === 'qris' ? 'QRIS' : 'TUNAI'} • {txToDelete.orderType === 'grabfood' ? 'Online' : txToDelete.orderType === 'takeaway' ? 'Bungkus' : 'Dine-In'}
+                </span>
+              </div>
+
+              {/* Items Breakdown */}
+              <div className="border-t border-dashed border-slate-200 pt-2 space-y-1">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                  Daftar Pesanan ({txToDelete.items?.length || 0} Menu):
+                </span>
+                {txToDelete.items?.map((item, idx) => (
+                  <div key={idx} className="flex justify-between text-xs text-slate-700">
+                    <span className="truncate pr-2 font-medium">{item.qty}x {item.name}</span>
+                    <span className="font-bold shrink-0">Rp. {formatIDR(item.subtotal)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-between items-center border-t border-slate-200/80 pt-2.5 font-bold">
+                <span className="text-slate-900 text-sm">TOTAL ORDER:</span>
+                <span className="text-rose-600 text-base sm:text-lg font-black">
+                  Rp. {formatIDR(txToDelete.totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            {/* Input Alasan Hapus untuk Log Audit */}
+            <div className="space-y-1.5 mb-4">
+              <label className="block text-xs font-bold text-slate-700">
+                Alasan Penghapusan (Wajib tercatat di Log):
+              </label>
+              <input
+                type="text"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Contoh: Salah input kasir, dobel input pesanan..."
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 outline-none bg-white text-slate-800"
+              />
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {['Salah input pesanan', 'Dobel input pesanan', 'Pesanan dibatalkan pelanggan'].map(reason => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => setDeleteReason(reason)}
+                    className="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Warning Note */}
+            <div className="bg-amber-50 border border-amber-200/70 rounded-xl p-3 mb-5 flex items-start gap-2 text-xs text-amber-800 leading-relaxed">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Peringatan:</strong> Penghapusan order bersifat permanen. Rekapan omset kasir dan laporan harian akan langsung otomatis berkurang. Aktivitas ini tercatat atas nama <strong>Ferdy Agusta</strong> di menu Log Aktivitas.
+              </span>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex gap-2.5 sm:gap-3 mt-auto">
+              <button
+                type="button"
+                disabled={deletingTx}
+                onClick={() => setTxToDelete(null)}
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-xs sm:text-sm cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
-                disabled={deletingTx}
+                disabled={deletingTx || !deleteReason.trim()}
                 onClick={confirmDeleteTx}
-                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-xs"
+                className="flex-1 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors text-xs sm:text-sm shadow-md shadow-rose-600/20 flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {deletingTx ? 'Menghapus...' : 'Ya, Hapus'}
+                {deletingTx ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>Ya, Hapus Order</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

@@ -71,7 +71,7 @@ export function ReportsView({
         if (!FEATURE_FLAGS.ENABLE_CAPITAL_MANAGEMENT && data.type === 'capital_in') {
           return;
         }
-        const txTime = (data.inputDate || data.createdAt)?.toMillis() || 0;
+        const txTime = (data.inputDate || data.createdAt)?.toMillis?.() || 0;
         if (txTime >= startTime && txTime <= endTime) {
           fetched.push(data);
         }
@@ -79,8 +79,8 @@ export function ReportsView({
 
       // Sort desc client-side
       fetched.sort((a, b) => {
-        const timeA = (a.inputDate || a.createdAt)?.toMillis() || 0;
-        const timeB = (b.inputDate || b.createdAt)?.toMillis() || 0;
+        const timeA = (a.inputDate || a.createdAt)?.toMillis?.() || 0;
+        const timeB = (b.inputDate || b.createdAt)?.toMillis?.() || 0;
         return timeB - timeA;
       });
       setTransactions(fetched);
@@ -106,8 +106,14 @@ export function ReportsView({
     const dataMap = new Map<string, { name: string; Omset: number; Pengeluaran: number }>();
     
     transactions.forEach(t => {
+      const ts = t.inputDate || t.createdAt;
+      let date = new Date();
+      if (ts && 'toDate' in ts && typeof ts.toDate === 'function') {
+        date = ts.toDate();
+      } else if (ts && 'toMillis' in ts && typeof (ts as any).toMillis === 'function') {
+        date = new Date((ts as any).toMillis());
+      }
       let key = '';
-      const date = (t.inputDate || t.createdAt)?.toDate() || new Date();
       if (period === 'yearly') {
         key = format(date, 'MMM yy');
       } else {

@@ -64,7 +64,7 @@ export default function App() {
         {!isAdmin ? (
           <>
             {currentTab === 'history' ? (
-              <HistoryView isAdmin={isAdmin} />
+              <HistoryView isAdmin={isAdmin} currentUser={currentUser} />
             ) : (
               <PosView />
             )}
@@ -73,7 +73,7 @@ export default function App() {
           <>
             {currentTab === 'home' && <HomeView setTab={setCurrentTab} />}
             {currentTab === 'pos' && <PosView />}
-            {currentTab === 'history' && <HistoryView isAdmin={isAdmin} />}
+            {currentTab === 'history' && <HistoryView isAdmin={isAdmin} currentUser={currentUser} />}
             {currentTab === 'expenses' && <ExpensesView />}
             {currentTab === 'transactions' && <TransactionsView />}
             {currentTab === 'catalog' && <CatalogView isAdmin={isAdmin} />}

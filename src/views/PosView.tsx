@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem, TransactionItem, Transaction } from '../types';
-import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart, Coins, Bluetooth, RefreshCw, Zap, Check } from 'lucide-react';
+import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart, Coins, Bluetooth, RefreshCw, Zap, Check, Search, Percent, Tag } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   printReceipt,
@@ -30,6 +30,13 @@ export function PosView() {
   const [loading, setLoading] = useState(true);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Diskon Pembayaran Custom
+  const [showDiscountInput, setShowDiscountInput] = useState<boolean>(false);
+  const [discountType, setDiscountType] = useState<'nominal' | 'percent'>('nominal');
+  const [discountInput, setDiscountInput] = useState<string>('');
+  const [discountReason, setDiscountReason] = useState<string>('');
   
   const [showQris, setShowQris] = useState(false);
   const [showCashModal, setShowCashModal] = useState(false);
@@ -201,7 +208,22 @@ export function PosView() {
     setCart(prev => prev.map(i => i.name === name ? { ...i, notes } : i));
   };
 
-  const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
+  const subtotal = cart.reduce((sum, item) => sum + item.subtotal, 0);
+
+  // Kalkulasi Diskon Otomatis (Rupiah atau Persen)
+  const calculateDiscountAmount = (): number => {
+    if (!discountInput || subtotal === 0) return 0;
+    if (discountType === 'percent') {
+      const pct = Math.min(100, Math.max(0, parseFloat(discountInput) || 0));
+      return Math.min(subtotal, Math.round((subtotal * pct) / 100));
+    } else {
+      const nom = Math.max(0, Number(parseIDR(discountInput)) || 0);
+      return Math.min(subtotal, nom);
+    }
+  };
+
+  const discountAmount = calculateDiscountAmount();
+  const total = Math.max(0, subtotal - discountAmount);
 
   const openCashPayment = () => {
     if (cart.length === 0) return;
@@ -268,6 +290,7 @@ export function PosView() {
 
       const newTxData: Record<string, any> = {
         type: 'sale',
+        subtotal: subtotal,
         totalAmount: total,
         paymentMethod: method,
         items: cleanItems,
@@ -276,6 +299,19 @@ export function PosView() {
         orderNumber,
         orderType: orderType || 'dine-in'
       };
+
+      if (discountAmount > 0) {
+        newTxData.discountAmount = discountAmount;
+        newTxData.discountType = discountType;
+        if (discountType === 'percent') {
+          newTxData.discountValue = parseFloat(discountInput) || 0;
+        } else {
+          newTxData.discountValue = discountAmount;
+        }
+        if (discountReason.trim()) {
+          newTxData.discountReason = discountReason.trim();
+        }
+      }
 
       // Only add cash fields if payment method is cash to avoid undefined values in Firestore
       if (method === 'cash') {
@@ -301,14 +337,17 @@ export function PosView() {
       setShowSuccess(true);
 
       const typeLabel = orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat';
+      const discNote = discountAmount > 0 ? ` [Diskon: Rp. ${formatIDR(discountAmount)}]` : '';
       logActivity({
         action: 'TRANSACTION_CREATE',
         category: 'transaksi',
-        description: `Membuat pesanan baru ${orderNumber} (${typeLabel}) a.n. ${customerName.trim()} senilai Rp. ${formatIDR(total)} (${method === 'cash' ? 'TUNAI' : 'QRIS'})`,
+        description: `Membuat pesanan baru ${orderNumber} (${typeLabel}) a.n. ${customerName.trim()} senilai Rp. ${formatIDR(total)}${discNote} (${method === 'cash' ? 'TUNAI' : 'QRIS'})`,
         details: {
           orderNumber,
           orderType: orderType || 'dine-in',
           customerName: customerName.trim(),
+          subtotal,
+          discountAmount: discountAmount > 0 ? discountAmount : 0,
           totalAmount: total,
           paymentMethod: method,
           itemsCount: cleanItems.length
@@ -319,6 +358,9 @@ export function PosView() {
       setCart([]);
       setCustomerName('');
       setNameError(false);
+      setShowDiscountInput(false);
+      setDiscountInput('');
+      setDiscountReason('');
     } catch (error) {
       console.error('Failed to finalize transaction:', error);
       handleFirestoreError(error, OperationType.WRITE, 'transactions');
@@ -326,6 +368,178 @@ export function PosView() {
       setProcessing(false);
     }
   };
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const matchesSearch = (item: CatalogItem) => {
+    if (!normalizedSearch) return true;
+    const nameMatch = (item.name || '').toLowerCase().includes(normalizedSearch);
+    const catMatch = (item.category || '').toLowerCase().includes(normalizedSearch);
+    const subMatch = (item.subCategory || '').toLowerCase().includes(normalizedSearch);
+    return nameMatch || catMatch || subMatch;
+  };
+
+  const matchingItems = items.filter(matchesSearch);
+
+  const renderDiscountSection = () => (
+    <div className="space-y-1.5 mb-2.5">
+      <div className="flex justify-between items-center text-xs text-slate-500">
+        <span>Subtotal Menu</span>
+        <span className="font-semibold text-slate-700">Rp. {formatIDR(subtotal)}</span>
+      </div>
+
+      {/* Baris Diskon Aktif atau Tombol Tambah Diskon */}
+      {discountAmount > 0 ? (
+        <div className="flex justify-between items-center text-xs bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1.5 rounded-xl font-medium">
+          <div className="flex items-center gap-1.5 truncate">
+            <Tag className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+            <span className="truncate">
+              Diskon{discountType === 'percent' ? ` (${discountInput}%)` : ''}
+              {discountReason ? `: ${discountReason}` : ''}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="font-bold">-Rp. {formatIDR(discountAmount)}</span>
+            <button
+              type="button"
+              onClick={() => setShowDiscountInput(!showDiscountInput)}
+              className="text-[11px] underline hover:text-rose-900 ml-1 cursor-pointer"
+            >
+              Ubah
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDiscountInput('');
+                setDiscountReason('');
+                setShowDiscountInput(false);
+              }}
+              className="p-0.5 rounded text-rose-500 hover:text-rose-800 hover:bg-rose-100 cursor-pointer"
+              title="Hapus Diskon"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex justify-between items-center">
+          <button
+            type="button"
+            onClick={() => setShowDiscountInput(!showDiscountInput)}
+            disabled={cart.length === 0}
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 py-1 px-1.5 rounded-lg hover:bg-emerald-50 transition-colors disabled:opacity-40 disabled:hover:bg-transparent cursor-pointer"
+          >
+            <Percent className="w-3.5 h-3.5" />
+            <span>+ Tambah Diskon</span>
+          </button>
+          <span className="text-xs text-slate-400">Rp. 0</span>
+        </div>
+      )}
+
+      {/* Panel Form Diskon */}
+      {showDiscountInput && (
+        <div className="p-2.5 sm:p-3 bg-white border border-amber-300 rounded-xl shadow-xs space-y-2 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-800 flex items-center gap-1">
+              <Tag className="w-3.5 h-3.5 text-amber-500" />
+              Atur Diskon Pembayaran
+            </span>
+            <div className="flex bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscountType('nominal');
+                  setDiscountInput('');
+                }}
+                className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${discountType === 'nominal' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
+              >
+                Rupiah (Rp)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscountType('percent');
+                  setDiscountInput('');
+                }}
+                className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${discountType === 'percent' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
+              >
+                Persen (%)
+              </button>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                {discountType === 'nominal' ? 'Rp' : '%'}
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={discountInput}
+                onChange={(e) => {
+                  if (discountType === 'percent') {
+                    const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                    setDiscountInput(cleaned);
+                  } else {
+                    setDiscountInput(formatIDR(e.target.value));
+                  }
+                }}
+                placeholder={discountType === 'nominal' ? 'Contoh: 5.000' : 'Contoh: 10'}
+                className="w-full pl-8 pr-2.5 py-1.5 text-xs sm:text-sm font-bold border border-slate-300 rounded-lg outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+                autoFocus
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowDiscountInput(false)}
+              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Terapkan
+            </button>
+          </div>
+
+          {/* Quick presets */}
+          <div className="flex items-center gap-1 overflow-x-auto pt-0.5 scrollbar-none">
+            {discountType === 'percent' ? (
+              [5, 10, 15, 20, 50].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => setDiscountInput(String(pct))}
+                  className="px-2 py-0.5 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 rounded text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
+                >
+                  {pct}%
+                </button>
+              ))
+            ) : (
+              [2000, 5000, 10000, 15000, 20000].map((nom) => (
+                <button
+                  key={nom}
+                  type="button"
+                  onClick={() => setDiscountInput(formatIDR(nom))}
+                  className="px-1.5 py-0.5 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 rounded text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
+                >
+                  {formatIDR(nom)}
+                </button>
+              ))
+            )}
+          </div>
+
+          {/* Alasan Diskon (Opsional) */}
+          <div>
+            <input
+              type="text"
+              value={discountReason}
+              onChange={(e) => setDiscountReason(e.target.value)}
+              placeholder="Alasan / catatan diskon (opsional, cth: Promo, Teman, Member)"
+              className="w-full px-2.5 py-1 text-[11px] border border-slate-200 rounded-lg outline-none focus:border-amber-500 text-slate-700 bg-slate-50 focus:bg-white transition-colors"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   if (!orderType && !showSuccess) {
     return (
@@ -494,27 +708,65 @@ export function PosView() {
           </div>
         </div>
         
+        {/* Search Bar for Menu */}
+        <div className="mb-3">
+          <div className="relative flex items-center">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama menu (contoh: nasi goreng, teh, baso, ayam)..."
+              className="w-full pl-10 pr-9 py-2 sm:py-2.5 bg-white border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 outline-none shadow-xs transition-all"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                title="Hapus pencarian"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          {searchQuery.trim() && (
+            <div className="flex items-center justify-between mt-1.5 px-1 text-xs">
+              <span className="text-slate-500">
+                Menemukan <strong className="text-slate-900">{matchingItems.length}</strong> menu untuk &quot;<span className="text-amber-700 font-semibold">{searchQuery}</span>&quot;
+              </span>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="text-amber-600 hover:text-amber-800 font-bold underline cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Category Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-3 md:mb-5 scrollbar-none">
           <button
             onClick={() => setSelectedCategory('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === 'ALL'
                 ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            Semua ({items.length})
+            Semua ({matchingItems.length})
           </button>
           {FOOD_SUBCATEGORIES.map(sub => {
-            const count = items.filter(i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)).length;
+            const count = matchingItems.filter(i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)).length;
             if (count === 0) return null;
             const config = FOOD_CATEGORY_CONFIG[sub];
             return (
               <button
                 key={sub}
                 onClick={() => setSelectedCategory(sub)}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   selectedCategory === sub
                     ? 'bg-amber-500 text-white shadow-sm'
                     : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -524,16 +776,16 @@ export function PosView() {
               </button>
             );
           })}
-          {items.filter(i => i.category === 'minuman').length > 0 && (
+          {matchingItems.filter(i => i.category === 'minuman').length > 0 && (
             <button
               onClick={() => setSelectedCategory('MINUMAN')}
-              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 selectedCategory === 'MINUMAN'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
-              Minuman ({items.filter(i => i.category === 'minuman').length})
+              Minuman ({matchingItems.filter(i => i.category === 'minuman').length})
             </button>
           )}
         </div>
@@ -544,12 +796,27 @@ export function PosView() {
           <div className="text-slate-500 bg-white p-6 sm:p-8 rounded-2xl text-center shadow-sm border border-slate-200 text-sm">
             Belum ada menu. Silakan tambahkan menu di halaman Katalog terlebih dahulu.
           </div>
+        ) : searchQuery.trim() && matchingItems.length === 0 ? (
+          <div className="bg-white p-8 rounded-2xl text-center shadow-xs border border-slate-200">
+            <Search className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+            <h3 className="text-base font-bold text-slate-800">Menu Tidak Ditemukan</h3>
+            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              Tidak ada menu yang sesuai dengan kata kunci &quot;<span className="font-semibold text-slate-700">{searchQuery}</span>&quot;. Coba kata kunci lainnya.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-3.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            >
+              Reset Pencarian
+            </button>
+          </div>
         ) : (
           <div className="space-y-6 md:space-y-8">
             {/* Food Subcategories */}
             {FOOD_SUBCATEGORIES.map(sub => {
               if (selectedCategory !== 'ALL' && selectedCategory !== sub) return null;
-              const catItems = items.filter(
+              const catItems = matchingItems.filter(
                 i => (i.category === 'makanan' || !i.category) && (i.subCategory === sub || getFoodSubCategory(i.name) === sub)
               );
               if (catItems.length === 0) return null;
@@ -592,17 +859,17 @@ export function PosView() {
             })}
 
             {/* Minuman Category */}
-            {(selectedCategory === 'ALL' || selectedCategory === 'MINUMAN') && items.filter(i => i.category === 'minuman').length > 0 && (
+            {(selectedCategory === 'ALL' || selectedCategory === 'MINUMAN') && matchingItems.filter(i => i.category === 'minuman').length > 0 && (
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-blue-500"></span>
                   Minuman
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600">
-                    {items.filter(i => i.category === 'minuman').length}
+                    {matchingItems.filter(i => i.category === 'minuman').length}
                   </span>
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 md:gap-3.5">
-                  {items.filter(i => i.category === 'minuman').map(item => {
+                  {matchingItems.filter(i => i.category === 'minuman').map(item => {
                     const isTehTawar = isTehTawarSpecial(item);
                     return (
                       <button
@@ -730,8 +997,10 @@ export function PosView() {
         </div>
 
         <div className="p-3 md:p-5 bg-slate-50 border-t border-slate-200 shrink-0">
+          {renderDiscountSection()}
+
           <div className="flex justify-between items-center mb-3">
-            <span className="text-slate-600 font-medium text-xs md:text-sm">Total Tagihan</span>
+            <span className="text-slate-600 font-bold text-xs md:text-sm">Total Tagihan</span>
             <span className="text-xl md:text-2xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
           </div>
           
@@ -896,8 +1165,10 @@ export function PosView() {
 
             {/* Cart Footer */}
             <div className="p-4 bg-slate-50 border-t border-slate-200 shrink-0">
+              {renderDiscountSection()}
+
               <div className="flex justify-between items-center mb-3">
-                <span className="text-slate-600 font-medium text-sm">Total Tagihan</span>
+                <span className="text-slate-600 font-bold text-sm">Total Tagihan</span>
                 <span className="text-2xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
               </div>
               
@@ -968,9 +1239,23 @@ export function PosView() {
             </div>
 
             {/* Total Tagihan */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 sm:p-4 mb-3 sm:mb-4 flex justify-between items-center">
-              <span className="text-xs sm:text-sm font-semibold text-slate-600">Total Tagihan:</span>
-              <span className="text-lg sm:text-xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 sm:p-4 mb-3 sm:mb-4">
+              {discountAmount > 0 && (
+                <div className="space-y-1 mb-2 pb-2 border-b border-slate-200 text-xs">
+                  <div className="flex justify-between text-slate-500">
+                    <span>Subtotal Menu:</span>
+                    <span className="font-semibold text-slate-700">Rp. {formatIDR(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-600 font-medium">
+                    <span>Diskon{discountType === 'percent' ? ` (${discountInput}%)` : ''}{discountReason ? ` - ${discountReason}` : ''}:</span>
+                    <span className="font-bold">-Rp. {formatIDR(discountAmount)}</span>
+                  </div>
+                </div>
+              )}
+              <div className="flex justify-between items-center">
+                <span className="text-xs sm:text-sm font-semibold text-slate-600">Total Tagihan:</span>
+                <span className="text-lg sm:text-xl font-black text-slate-900">Rp. {formatIDR(total)}</span>
+              </div>
             </div>
 
             {/* Input Nominal Diterima */}
@@ -1121,7 +1406,15 @@ export function PosView() {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
           <div className="bg-white rounded-3xl p-5 sm:p-7 max-w-sm sm:max-w-md w-full max-h-[92vh] overflow-y-auto flex flex-col text-center shadow-2xl animate-in zoom-in-95 duration-200">
             <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-1">Scan QRIS</h3>
-            <p className="text-slate-500 mb-3 sm:mb-4 text-xs sm:text-sm">Total: <strong className="text-slate-900 text-sm sm:text-base">Rp. {formatIDR(total)}</strong></p>
+            {discountAmount > 0 ? (
+              <div className="mb-3 text-xs bg-rose-50 border border-rose-200 rounded-xl p-2 text-rose-800">
+                <span className="line-through text-slate-400 mr-2">Rp. {formatIDR(subtotal)}</span>
+                <span className="font-bold">Diskon: -Rp. {formatIDR(discountAmount)}</span>
+                <div className="font-black text-sm text-slate-900 mt-0.5">Total Bayar: Rp. {formatIDR(total)}</div>
+              </div>
+            ) : (
+              <p className="text-slate-500 mb-3 sm:mb-4 text-xs sm:text-sm">Total: <strong className="text-slate-900 text-sm sm:text-base">Rp. {formatIDR(total)}</strong></p>
+            )}
             
             <div className="w-full max-h-[38vh] sm:max-h-[46vh] bg-slate-50 rounded-2xl mb-4 sm:mb-6 border-2 border-dashed border-slate-300 p-2 flex items-center justify-center overflow-hidden">
               <img src="/qris.jpeg" alt="QRIS Kedai Cle & Gema" className="max-h-[35vh] sm:max-h-[42vh] w-auto max-w-full object-contain" />
@@ -1207,6 +1500,19 @@ export function PosView() {
                 ))}
               </div>
               
+              {completedTx.discountAmount && completedTx.discountAmount > 0 ? (
+                <div className="space-y-1 mb-2 pb-2 border-b border-slate-200 text-xs">
+                  <div className="flex justify-between text-slate-500">
+                    <span>Subtotal:</span>
+                    <span>Rp. {formatIDR(completedTx.subtotal || (completedTx.totalAmount + completedTx.discountAmount))}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-600 font-medium">
+                    <span>Diskon{completedTx.discountType === 'percent' && completedTx.discountValue ? ` (${completedTx.discountValue}%)` : ''}{completedTx.discountReason ? ` - ${completedTx.discountReason}` : ''}:</span>
+                    <span className="font-bold">-Rp. {formatIDR(completedTx.discountAmount)}</span>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="flex justify-between items-center font-bold text-base sm:text-lg text-slate-900">
                 <span>TOTAL</span>
                 <span>Rp. {formatIDR(completedTx.totalAmount)}</span>

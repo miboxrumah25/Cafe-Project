@@ -228,6 +228,19 @@ export async function printReceiptBrowser(transaction: Transaction) {
 
         <div class="double-divider"></div>
 
+        ${transaction.discountAmount && transaction.discountAmount > 0 ? `
+        <div class="row" style="font-size: 12px;">
+          <span>SUBTOTAL:</span>
+          <span>Rp. ${formatIDR(transaction.subtotal || (transaction.totalAmount + transaction.discountAmount))}</span>
+        </div>
+        <div class="row" style="font-size: 12px; color: #b91c1c;">
+          <span>DISKON${transaction.discountType === 'percent' && transaction.discountValue ? ` (${transaction.discountValue}%)` : ''}:</span>
+          <span>-Rp. ${formatIDR(transaction.discountAmount)}</span>
+        </div>
+        ${transaction.discountReason ? `<div style="font-size: 11px; color: #555; text-align: right; margin-bottom: 2px;">*${transaction.discountReason}</div>` : ''}
+        <div class="divider"></div>
+        ` : ''}
+
         <div class="row" style="font-size: 14px; font-weight: bold;">
           <span>TOTAL:</span>
           <span>Rp. ${formatIDR(transaction.totalAmount)}</span>
@@ -736,6 +749,18 @@ export async function printReceipt(transaction: Transaction, triggerDrawerKick: 
     });
     
     append(encoder.encode('--------------------------------\n'));
+    if (transaction.discountAmount && transaction.discountAmount > 0) {
+      const subtotalVal = transaction.subtotal || (transaction.totalAmount + transaction.discountAmount);
+      append(encoder.encode(formatRow32('SUBTOTAL', `Rp. ${formatIDR(subtotalVal)}`) + '\n'));
+      const discLabel = transaction.discountType === 'percent' && transaction.discountValue 
+        ? `DISKON (${transaction.discountValue}%)` 
+        : 'DISKON';
+      append(encoder.encode(formatRow32(discLabel, `-Rp. ${formatIDR(transaction.discountAmount)}`) + '\n'));
+      if (transaction.discountReason) {
+        append(encoder.encode(`  *${transaction.discountReason}\n`));
+      }
+      append(encoder.encode('--------------------------------\n'));
+    }
     append(boldOn);
     append(encoder.encode(formatRow32('TOTAL', `Rp. ${formatIDR(transaction.totalAmount)}`) + '\n'));
     append(boldOff);
