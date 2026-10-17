@@ -89,20 +89,32 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
 
   // Real-time listener for active Open Bills
   useEffect(() => {
-    const q = query(collection(db, 'open_bills'), where('status', '==', 'open'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const colRef = collection(db, 'open_bills');
+    const unsub = onSnapshot(colRef, (snapshot) => {
       const list: OpenBill[] = [];
       snapshot.forEach((docSnap) => {
-        list.push({ id: docSnap.id, ...docSnap.data() } as OpenBill);
+        const data = docSnap.data();
+        if (!data.status || data.status === 'open') {
+          list.push({ id: docSnap.id, ...data } as OpenBill);
+        }
       });
       list.sort((a, b) => {
-        const tA = (a.createdAt as any)?.toMillis?.() || 0;
-        const tB = (b.createdAt as any)?.toMillis?.() || 0;
-        return tB - tA;
+        const getMs = (val: any) => {
+          if (!val) return 0;
+          if (typeof val.toMillis === 'function') return val.toMillis();
+          if (typeof val.toDate === 'function') return val.toDate().getTime();
+          if (val.seconds) return val.seconds * 1000;
+          if (val instanceof Date) return val.getTime();
+          return 0;
+        };
+        return getMs(b.createdAt) - getMs(a.createdAt);
       });
       setOpenBills(list);
     }, (error) => {
       console.warn('Error listening to open_bills', error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'open_bills');
+      } catch {}
     });
     return () => unsub();
   }, []);
@@ -421,6 +433,24 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
   // OPEN BILL HANDLERS (Pesan - Makan - Bayar)
   // ==========================================
 
+  const sanitizeTransactionItems = (itemList: (TransactionItem | OpenBillItem)[]): TransactionItem[] => {
+    return (itemList || []).map(item => {
+      const cleanItem: TransactionItem = {
+        name: item.name,
+        qty: Number(item.qty) || 1,
+        price: Number(item.price) || 0,
+        subtotal: Number(item.subtotal) || ((Number(item.qty) || 1) * (Number(item.price) || 0)),
+      };
+      if (item.variant) {
+        cleanItem.variant = item.variant;
+      }
+      if (item.notes && item.notes.trim()) {
+        cleanItem.notes = item.notes.trim();
+      }
+      return cleanItem;
+    });
+  };
+
   const handleSaveOpenBill = async () => {
     if (cart.length === 0) return;
     if (!customerName.trim()) {
@@ -444,42 +474,45 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
         cart.forEach(item => {
           const prevQty = prevItemMap[item.name] || 0;
           if (item.qty > prevQty) {
-            newOrAdditionalItems.push({
+            const addQty = item.qty - prevQty;
+            const addItem: TransactionItem = {
               name: item.name,
-              qty: item.qty - prevQty,
+              qty: addQty,
               price: item.price,
-              subtotal: (item.qty - prevQty) * item.price,
-              variant: item.variant,
-              notes: item.notes,
-            });
+              subtotal: addQty * item.price,
+            };
+            if (item.variant) addItem.variant = item.variant;
+            if (item.notes && item.notes.trim()) addItem.notes = item.notes.trim();
+            newOrAdditionalItems.push(addItem);
           }
         });
 
-        const updatedItems: OpenBillItem[] = cart.map(item => ({
-          name: item.name,
-          qty: item.qty,
-          price: item.price,
-          subtotal: item.subtotal,
-          variant: item.variant,
-          notes: item.notes,
-          printedToKitchen: true,
-        }));
+        const updatedItems = sanitizeTransactionItems(cart);
 
         const updatedData: Record<string, any> = {
           customerName: customerName.trim(),
           orderType: orderType || 'dine-in',
           items: updatedItems,
           subtotal,
-          discountAmount: discountAmount > 0 ? discountAmount : 0,
-          discountType: discountAmount > 0 ? discountType : undefined,
-          discountValue: discountAmount > 0 ? (discountType === 'percent' ? (parseFloat(discountInput) || 0) : discountAmount) : undefined,
-          discountReason: discountAmount > 0 && discountReason.trim() ? discountReason.trim() : undefined,
           totalAmount: total,
           updatedAt: serverTimestamp(),
         };
 
         if (tableNumber.trim()) {
           updatedData.tableNumber = tableNumber.trim();
+        } else {
+          updatedData.tableNumber = '';
+        }
+
+        if (discountAmount > 0) {
+          updatedData.discountAmount = discountAmount;
+          updatedData.discountType = discountType;
+          updatedData.discountValue = discountType === 'percent' ? (parseFloat(discountInput) || 0) : discountAmount;
+          if (discountReason.trim()) {
+            updatedData.discountReason = discountReason.trim();
+          }
+        } else {
+          updatedData.discountAmount = 0;
         }
 
         await updateDoc(doc(db, 'open_bills', activeOpenBill.id), updatedData);
@@ -524,23 +557,13 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
           const todayStart = new Date();
           todayStart.setHours(0, 0, 0, 0);
           const todayDocs = await getDocs(query(collection(db, 'transactions'), where('createdAt', '>=', todayStart)));
-          const todayOpenDocs = await getDocs(query(collection(db, 'open_bills'), where('createdAt', '>=', todayStart)));
-          orderCount = todayDocs.docs.length + todayOpenDocs.docs.length + 1;
+          orderCount = todayDocs.docs.length + openBills.length + 1;
         } catch {
-          orderCount = Math.floor(Date.now() % 1000) + 1;
+          orderCount = openBills.length + 1;
         }
 
         const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${format(new Date(), 'ddMMyy')}`;
-
-        const cleanItems: OpenBillItem[] = cart.map(item => ({
-          name: item.name,
-          qty: item.qty,
-          price: item.price,
-          subtotal: item.subtotal,
-          variant: item.variant,
-          notes: item.notes,
-          printedToKitchen: true,
-        }));
+        const cleanItems = sanitizeTransactionItems(cart);
 
         const newBillData: Record<string, any> = {
           orderNumber,
@@ -548,10 +571,6 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
           customerName: customerName.trim(),
           items: cleanItems,
           subtotal,
-          discountAmount: discountAmount > 0 ? discountAmount : 0,
-          discountType: discountAmount > 0 ? discountType : undefined,
-          discountValue: discountAmount > 0 ? (discountType === 'percent' ? (parseFloat(discountInput) || 0) : discountAmount) : undefined,
-          discountReason: discountAmount > 0 && discountReason.trim() ? discountReason.trim() : undefined,
           totalAmount: total,
           status: 'open',
           createdAt: serverTimestamp(),
@@ -560,6 +579,15 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
 
         if (tableNumber.trim()) {
           newBillData.tableNumber = tableNumber.trim();
+        }
+
+        if (discountAmount > 0) {
+          newBillData.discountAmount = discountAmount;
+          newBillData.discountType = discountType;
+          newBillData.discountValue = discountType === 'percent' ? (parseFloat(discountInput) || 0) : discountAmount;
+          if (discountReason.trim()) {
+            newBillData.discountReason = discountReason.trim();
+          }
         }
 
         await addDoc(collection(db, 'open_bills'), newBillData);
@@ -614,6 +642,7 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
         type: 'error',
         message: 'Gagal menyimpan Open Bill: ' + (err.message || 'Error')
       });
+      handleFirestoreError(err, OperationType.WRITE, 'open_bills');
     } finally {
       setProcessing(false);
     }
@@ -673,14 +702,7 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
     setProcessing(true);
 
     try {
-      const cleanItems = (settlingBill.items || []).map(item => ({
-        name: item.name,
-        qty: item.qty,
-        price: item.price,
-        subtotal: item.subtotal,
-        variant: item.variant,
-        notes: item.notes,
-      }));
+      const cleanItems = sanitizeTransactionItems(settlingBill.items || []);
 
       const newTxData: Record<string, any> = {
         type: 'sale',
@@ -702,11 +724,7 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       if (settlingDiscountAmount > 0) {
         newTxData.discountAmount = settlingDiscountAmount;
         newTxData.discountType = settlingDiscountType;
-        if (settlingDiscountType === 'percent') {
-          newTxData.discountValue = parseFloat(settlingDiscountInput) || 0;
-        } else {
-          newTxData.discountValue = settlingDiscountAmount;
-        }
+        newTxData.discountValue = settlingDiscountType === 'percent' ? (parseFloat(settlingDiscountInput) || 0) : settlingDiscountAmount;
         if (settlingDiscountReason.trim()) {
           newTxData.discountReason = settlingDiscountReason.trim();
         }
@@ -734,6 +752,10 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       // 3. Tampilkan struk lunas & tutup modal settlement
       setSettlingBill(null);
       setSettlingPaymentMethod(null);
+      setSettlingCashPaidInput('');
+      setShowSettlingDiscountInput(false);
+      setSettlingDiscountInput('');
+      setSettlingDiscountReason('');
       setCompletedTx(createdTx);
       setShowSuccess(true);
 
@@ -2581,8 +2603,22 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
                 </div>
               ) : (
                 openBills.map((bill) => {
-                  const billDate = bill.createdAt?.toDate ? bill.createdAt.toDate() : new Date();
-                  const timeAgo = formatDistanceToNow(billDate, { addSuffix: true, locale: idLocale });
+                  let timeAgo = 'Baru saja';
+                  try {
+                    let d = new Date();
+                    if (bill.createdAt && typeof (bill.createdAt as any).toDate === 'function') {
+                      d = (bill.createdAt as any).toDate();
+                    } else if (bill.createdAt && (bill.createdAt as any).seconds) {
+                      d = new Date((bill.createdAt as any).seconds * 1000);
+                    } else if (bill.createdAt instanceof Date) {
+                      d = bill.createdAt;
+                    }
+                    if (!isNaN(d.getTime())) {
+                      timeAgo = formatDistanceToNow(d, { addSuffix: true, locale: idLocale });
+                    }
+                  } catch {
+                    timeAgo = 'Baru saja';
+                  }
                   const isCurrentlyActive = activeOpenBill?.id === bill.id;
 
                   return (

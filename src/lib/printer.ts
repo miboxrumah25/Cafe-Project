@@ -892,11 +892,27 @@ export function printKitchenReceiptBrowser(bill: KitchenBillData, title: string 
   printHtmlDoc(html);
 }
 
-export async function printKitchenReceipt(bill: KitchenBillData, title: string = '--- DAPUR ---'): Promise<boolean> {
+export async function printKitchenReceipt(
+  bill: KitchenBillData,
+  title: string = '--- DAPUR ---',
+  fallbackToBrowser: boolean = false
+): Promise<boolean> {
+  const status = getPrinterStatus();
+  if (!status.isPaired && !status.isConnected) {
+    if (fallbackToBrowser) {
+      printKitchenReceiptBrowser(bill, title);
+      return true;
+    }
+    console.log('Printer Bluetooth belum terhubung, lewati auto-print dapur.');
+    return false;
+  }
+
   if (!isBluetoothSupported()) {
-    // Fallback to browser print if bluetooth is unsupported
-    printKitchenReceiptBrowser(bill, title);
-    return true;
+    if (fallbackToBrowser) {
+      printKitchenReceiptBrowser(bill, title);
+      return true;
+    }
+    return false;
   }
 
   try {
@@ -956,13 +972,16 @@ export async function printKitchenReceipt(bill: KitchenBillData, title: string =
     if (isUserCancellation(error)) {
       return false;
     }
-    console.warn('Bluetooth kitchen print failed, falling back to browser print', error);
-    try {
-      printKitchenReceiptBrowser(bill, title);
-      return true;
-    } catch {
-      return false;
+    console.warn('Bluetooth kitchen print failed', error);
+    if (fallbackToBrowser) {
+      try {
+        printKitchenReceiptBrowser(bill, title);
+        return true;
+      } catch {
+        return false;
+      }
     }
+    return false;
   }
 }
 
