@@ -26,7 +26,11 @@
           "description": "Array of item maps (name, qty, price, subtotal)",
           "maxLength": 50 
         },
-        "createdAt": { "type": "number", "description": "Timestamp" }
+        "createdAt": { "type": "number", "description": "Timestamp" },
+        "isBackdate": { "type": "boolean" },
+        "backdateReason": { "type": "string" },
+        "actualCreatedAt": { "type": "number", "description": "Timestamp" },
+        "inputBy": { "type": "string" }
       },
       "required": ["type", "totalAmount", "paymentMethod", "items", "createdAt"]
     },

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs, doc, updateDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogItem, TransactionItem, Transaction, OpenBill, OpenBillItem, AppUser } from '../types';
-import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart, Coins, Bluetooth, RefreshCw, Zap, Check, Search, Percent, Tag, Receipt, Clock, ClipboardList, Edit3, Ban, Table as TableIcon } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { QrCode, Banknote, Trash2, Plus, Minus, Printer, X, CheckCircle2, User, AlertCircle, ArrowRight, Utensils, ShoppingBag, Smartphone, ShoppingCart, Coins, Bluetooth, RefreshCw, Zap, Check, Search, Percent, Tag, Receipt, Clock, ClipboardList, Edit3, Ban, Table as TableIcon, CalendarClock, Calendar } from 'lucide-react';
+import { format, formatDistanceToNow, subDays } from 'date-fns';
 import { id as idLocale } from 'date-fns/locale';
 import {
   printReceipt,
@@ -56,6 +56,12 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
   const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
   const [selectedDrink, setSelectedDrink] = useState<CatalogItem | null>(null);
   const [pendingOrderType, setPendingOrderType] = useState<'dine-in' | 'takeaway' | 'grabfood' | null>(null);
+
+  // Back Date Mode State (Input Pesanan Tanggal Lampau)
+  const [isBackdateMode, setIsBackdateMode] = useState<boolean>(false);
+  const [backdateDate, setBackdateDate] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
+  const [backdateTime, setBackdateTime] = useState<string>(() => format(new Date(), 'HH:mm'));
+  const [backdateReason, setBackdateReason] = useState<string>('');
 
   // Open Bill State (Pesan-Makan-Bayar)
   const [openBills, setOpenBills] = useState<OpenBill[]>([]);
@@ -310,18 +316,40 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
     setProcessing(true);
     try {
       let orderCount = 1;
-      try {
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-        // Single field range query does not require composite index
-        const todayDocs = await getDocs(query(collection(db, 'transactions'), where('createdAt', '>=', todayStart)));
-        orderCount = todayDocs.docs.filter(d => d.data().type === 'sale').length + 1;
-      } catch (err) {
-        console.warn('Fallback sequence for order number', err);
-        orderCount = Math.floor(Date.now() % 1000) + 1;
+      let orderDateSuffix = format(new Date(), 'ddMMyy');
+      let txCreatedAt: any = serverTimestamp();
+      let targetBackdate: Date | null = null;
+
+      if (isBackdateMode && backdateDate) {
+        try {
+          const [year, month, day] = backdateDate.split('-').map(Number);
+          const [hours, minutes] = (backdateTime || '12:00').split(':').map(Number);
+          targetBackdate = new Date(year, month - 1, day, hours || 12, minutes || 0, 0);
+          txCreatedAt = Timestamp.fromDate(targetBackdate);
+          orderDateSuffix = format(targetBackdate, 'ddMMyy');
+
+          const dayStart = new Date(year, month - 1, day, 0, 0, 0);
+          const dayEnd = new Date(year, month - 1, day, 23, 59, 59, 999);
+          const dayDocs = await getDocs(query(collection(db, 'transactions'), where('createdAt', '>=', dayStart), where('createdAt', '<=', dayEnd)));
+          orderCount = dayDocs.docs.filter(d => d.data().type === 'sale').length + 1;
+        } catch (err) {
+          console.warn('Fallback sequence for backdate order number', err);
+          orderCount = Math.floor(Date.now() % 1000) + 1;
+        }
+      } else {
+        try {
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          // Single field range query does not require composite index
+          const todayDocs = await getDocs(query(collection(db, 'transactions'), where('createdAt', '>=', todayStart)));
+          orderCount = todayDocs.docs.filter(d => d.data().type === 'sale').length + 1;
+        } catch (err) {
+          console.warn('Fallback sequence for order number', err);
+          orderCount = Math.floor(Date.now() % 1000) + 1;
+        }
       }
 
-      const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${format(new Date(), 'ddMMyy')}`;
+      const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${orderDateSuffix}`;
 
       // Clean items to ensure no undefined fields exist
       const cleanItems = cart.map(item => {
@@ -347,11 +375,18 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
         totalAmount: total,
         paymentMethod: method,
         items: cleanItems,
-        createdAt: serverTimestamp(),
+        createdAt: txCreatedAt,
         customerName: customerName.trim(),
         orderNumber,
         orderType: orderType || 'dine-in'
       };
+
+      if (isBackdateMode && targetBackdate) {
+        newTxData.isBackdate = true;
+        newTxData.backdateReason = backdateReason.trim() || 'Transaksi Susulan (Back Date)';
+        newTxData.actualCreatedAt = serverTimestamp();
+        newTxData.inputBy = currentUser?.name || 'Kasir';
+      }
 
       if (tableNumber.trim()) {
         newTxData.tableNumber = tableNumber.trim();
@@ -383,7 +418,7 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       const createdTx: Transaction = {
         id: docRef.id,
         ...newTxData,
-        createdAt: { toDate: () => new Date() } as any
+        createdAt: targetBackdate ? ({ toDate: () => targetBackdate } as any) : ({ toDate: () => new Date() } as any)
       } as Transaction;
 
       // Close payment modals immediately and display success receipt modal
@@ -395,22 +430,45 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
 
       const typeLabel = orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat';
       const discNote = discountAmount > 0 ? ` [Diskon: Rp. ${formatIDR(discountAmount)}]` : '';
-      logActivity({
-        action: 'TRANSACTION_CREATE',
-        category: 'transaksi',
-        description: `Membuat pesanan baru ${orderNumber} (${typeLabel}) a.n. ${customerName.trim()} senilai Rp. ${formatIDR(total)}${discNote} (${method === 'cash' ? 'TUNAI' : 'QRIS'})`,
-        details: {
-          orderNumber,
-          orderType: orderType || 'dine-in',
-          customerName: customerName.trim(),
-          tableNumber: tableNumber.trim() || '-',
-          subtotal,
-          discountAmount: discountAmount > 0 ? discountAmount : 0,
-          totalAmount: total,
-          paymentMethod: method,
-          itemsCount: cleanItems.length
-        }
-      });
+
+      if (isBackdateMode && targetBackdate) {
+        logActivity({
+          action: 'BACKDATE_TRANSACTION_CREATE',
+          category: 'transaksi',
+          description: `Membuat transaksi susulan (Back Date: ${format(targetBackdate, 'dd/MM/yyyy HH:mm')}) ${orderNumber} (${typeLabel}) a.n. ${customerName.trim()} senilai Rp. ${formatIDR(total)}${discNote} [Alasan: ${backdateReason.trim() || '-'}]`,
+          details: {
+            orderNumber,
+            orderType: orderType || 'dine-in',
+            customerName: customerName.trim(),
+            tableNumber: tableNumber.trim() || '-',
+            subtotal,
+            discountAmount: discountAmount > 0 ? discountAmount : 0,
+            totalAmount: total,
+            paymentMethod: method,
+            isBackdate: true,
+            backdate: format(targetBackdate, 'yyyy-MM-dd HH:mm'),
+            backdateReason: backdateReason.trim() || '-',
+            itemsCount: cleanItems.length
+          }
+        });
+      } else {
+        logActivity({
+          action: 'TRANSACTION_CREATE',
+          category: 'transaksi',
+          description: `Membuat pesanan baru ${orderNumber} (${typeLabel}) a.n. ${customerName.trim()} senilai Rp. ${formatIDR(total)}${discNote} (${method === 'cash' ? 'TUNAI' : 'QRIS'})`,
+          details: {
+            orderNumber,
+            orderType: orderType || 'dine-in',
+            customerName: customerName.trim(),
+            tableNumber: tableNumber.trim() || '-',
+            subtotal,
+            discountAmount: discountAmount > 0 ? discountAmount : 0,
+            totalAmount: total,
+            paymentMethod: method,
+            itemsCount: cleanItems.length
+          }
+        });
+      }
 
       // Reset cart, customer name, and table number for next order
       setCart([]);
@@ -421,6 +479,8 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       setShowDiscountInput(false);
       setDiscountInput('');
       setDiscountReason('');
+      setIsBackdateMode(false);
+      setBackdateReason('');
     } catch (error) {
       console.error('Failed to finalize transaction:', error);
       handleFirestoreError(error, OperationType.WRITE, 'transactions');
@@ -553,6 +613,22 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       } else {
         // MEMBUKA OPEN BILL BARU
         let orderCount = 1;
+        let billCreatedAt: any = serverTimestamp();
+        let orderDateSuffix = format(new Date(), 'ddMMyy');
+        let targetBackdate: Date | null = null;
+
+        if (isBackdateMode && backdateDate) {
+          try {
+            const [year, month, day] = backdateDate.split('-').map(Number);
+            const [hours, minutes] = (backdateTime || '12:00').split(':').map(Number);
+            targetBackdate = new Date(year, month - 1, day, hours || 12, minutes || 0, 0);
+            billCreatedAt = Timestamp.fromDate(targetBackdate);
+            orderDateSuffix = format(targetBackdate, 'ddMMyy');
+          } catch {
+            // fallback
+          }
+        }
+
         try {
           const todayStart = new Date();
           todayStart.setHours(0, 0, 0, 0);
@@ -562,7 +638,7 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
           orderCount = openBills.length + 1;
         }
 
-        const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${format(new Date(), 'ddMMyy')}`;
+        const orderNumber = `CLE-${orderCount.toString().padStart(3, '0')}-${orderDateSuffix}`;
         const cleanItems = sanitizeTransactionItems(cart);
 
         const newBillData: Record<string, any> = {
@@ -573,9 +649,15 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
           subtotal,
           totalAmount: total,
           status: 'open',
-          createdAt: serverTimestamp(),
+          createdAt: billCreatedAt,
           openedBy: currentUser?.name || 'Kasir',
         };
+
+        if (isBackdateMode && targetBackdate) {
+          newBillData.isBackdate = true;
+          newBillData.backdateReason = backdateReason.trim() || 'Open Bill Susulan (Back Date)';
+          newBillData.actualCreatedAt = serverTimestamp();
+        }
 
         if (tableNumber.trim()) {
           newBillData.tableNumber = tableNumber.trim();
@@ -1031,6 +1113,133 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
       )}
     </div>
   );
+
+  const renderBackdatePanel = () => {
+    return (
+      <div className="mb-2">
+        {!isBackdateMode ? (
+          <button
+            type="button"
+            onClick={() => {
+              setIsBackdateMode(true);
+              if (!backdateDate) setBackdateDate(format(new Date(), 'yyyy-MM-dd'));
+              if (!backdateTime) setBackdateTime(format(new Date(), 'HH:mm'));
+            }}
+            className="w-full py-2 px-3 rounded-xl border border-dashed border-violet-300 bg-violet-50/60 hover:bg-violet-100 text-violet-800 text-xs font-bold transition-all flex items-center justify-between group cursor-pointer shadow-2xs"
+          >
+            <div className="flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-violet-600" />
+              <span>Input Pesanan Back Date?</span>
+            </div>
+            <span className="text-[10px] bg-violet-200 text-violet-800 px-2 py-0.5 rounded-md font-extrabold group-hover:bg-violet-300 transition-colors">
+              + Aktifkan
+            </span>
+          </button>
+        ) : (
+          <div className="p-3 rounded-2xl bg-violet-50/90 border-2 border-violet-400 space-y-2.5 animate-in fade-in zoom-in-95 duration-150 shadow-sm">
+            <div className="flex items-center justify-between pb-1.5 border-b border-violet-200">
+              <div className="flex items-center gap-1.5 text-xs font-black text-violet-900">
+                <CalendarClock className="w-4 h-4 text-violet-600" />
+                <span>Mode Back Date Aktif</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBackdateMode(false);
+                  setBackdateReason('');
+                }}
+                className="text-[10px] text-rose-600 hover:text-rose-800 font-bold bg-white px-2 py-0.5 rounded-lg border border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
+              >
+                Matikan
+              </button>
+            </div>
+
+            {/* Quick Presets: Hari Ini, Kemarin, 2 Hari Lalu */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setBackdateDate(format(subDays(new Date(), 1), 'yyyy-MM-dd'))}
+                className={`flex-1 py-1 px-1.5 text-[10px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                  backdateDate === format(subDays(new Date(), 1), 'yyyy-MM-dd')
+                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                    : 'bg-white border-violet-200 text-violet-800 hover:bg-violet-100'
+                }`}
+              >
+                Kemarin
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackdateDate(format(subDays(new Date(), 2), 'yyyy-MM-dd'))}
+                className={`flex-1 py-1 px-1.5 text-[10px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                  backdateDate === format(subDays(new Date(), 2), 'yyyy-MM-dd')
+                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                    : 'bg-white border-violet-200 text-violet-800 hover:bg-violet-100'
+                }`}
+              >
+                2 Hari Lalu
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackdateDate(format(new Date(), 'yyyy-MM-dd'))}
+                className={`flex-1 py-1 px-1.5 text-[10px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                  backdateDate === format(new Date(), 'yyyy-MM-dd')
+                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                    : 'bg-white border-violet-200 text-violet-800 hover:bg-violet-100'
+                }`}
+              >
+                Hari Ini
+              </button>
+            </div>
+
+            {/* Date & Time Picker */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div>
+                <label className="text-[10px] font-bold text-violet-900 block mb-0.5">
+                  Tanggal Lampau:
+                </label>
+                <input
+                  type="date"
+                  value={backdateDate}
+                  max={format(new Date(), 'yyyy-MM-dd')}
+                  onChange={(e) => setBackdateDate(e.target.value)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-violet-300 bg-white text-slate-800 font-semibold focus:ring-1 focus:ring-violet-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-violet-900 block mb-0.5">
+                  Jam Pesanan:
+                </label>
+                <input
+                  type="time"
+                  value={backdateTime}
+                  onChange={(e) => setBackdateTime(e.target.value)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-violet-300 bg-white text-slate-800 font-semibold focus:ring-1 focus:ring-violet-500 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Input Alasan Back Date */}
+            <div>
+              <input
+                type="text"
+                value={backdateReason}
+                onChange={(e) => setBackdateReason(e.target.value)}
+                placeholder="Alasan (cth: Nota manual kertas, mati lampu)..."
+                className="w-full px-2 py-1.5 text-[11px] rounded-lg border border-violet-300 bg-white text-slate-800 focus:ring-1 focus:ring-violet-500 outline-none placeholder:text-slate-400"
+              />
+            </div>
+
+            <div className="text-[10px] text-violet-800 bg-violet-100/70 p-2 rounded-xl leading-tight flex items-start gap-1.5">
+              <span className="shrink-0 text-violet-600 font-bold">ℹ️</span>
+              <span>
+                Pesanan akan tercatat di laporan tanggal <strong>{backdateDate || 'pilihan'} {backdateTime || ''}</strong>.
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (!orderType && !showSuccess) {
     return (
@@ -1565,6 +1774,9 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
               className="w-full px-3 md:px-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 outline-none text-xs md:text-sm transition-all"
             />
           </div>
+
+          {/* Panel Back Date (Input Pesanan Tanggal Lampau) */}
+          {renderBackdatePanel()}
           
           {cart.length === 0 ? (
             <div className="text-center text-slate-400 my-8 text-xs md:text-sm">Belum ada pesanan</div>
@@ -1811,6 +2023,9 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 outline-none text-sm transition-all"
                 />
               </div>
+
+              {/* Panel Back Date (Input Pesanan Tanggal Lampau) */}
+              {renderBackdatePanel()}
 
               {cart.map((item, idx) => (
                 <div key={idx} className="flex flex-col border-b border-slate-100 pb-2.5">
@@ -2199,9 +2414,20 @@ export function PosView({ currentUser }: { currentUser?: AppUser | null } = {}) 
                   <span>Pelanggan:</span>
                   <span className="font-bold text-slate-900">{completedTx.customerName}</span>
                 </div>
+                {completedTx.isBackdate && (
+                  <div className="flex justify-between items-center text-violet-800 bg-violet-100/80 px-2 py-1 rounded-lg font-bold text-[11px]">
+                    <span className="flex items-center gap-1">
+                      <CalendarClock className="w-3.5 h-3.5 text-violet-600" />
+                      <span>Back Date:</span>
+                    </span>
+                    <span className="truncate max-w-[170px]">{completedTx.backdateReason || 'Transaksi Susulan'}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Waktu:</span>
-                  <span>{format(new Date(), 'dd/MM/yyyy HH:mm')}</span>
+                  <span className="font-semibold text-slate-800">
+                    {completedTx.createdAt?.toDate ? format(completedTx.createdAt.toDate(), 'dd/MM/yyyy HH:mm') : format(new Date(), 'dd/MM/yyyy HH:mm')}
+                  </span>
                 </div>
               </div>
               

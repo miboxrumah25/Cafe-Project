@@ -3,7 +3,7 @@ import { collection, query, where, onSnapshot, doc, updateDoc, deleteDoc } from 
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Transaction, TransactionItem, CatalogItem, AppUser } from '../types';
 import { format, subDays, isValid } from 'date-fns';
-import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle, ShieldAlert, X, ShieldCheck } from 'lucide-react';
+import { Coffee, Printer, Search, Eye, CheckCircle2, Filter, Edit, Trash2, Plus, Minus, QrCode, Banknote, User, TrendingUp, Calendar, CalendarDays, RotateCcw, AlertTriangle, ShieldAlert, X, ShieldCheck, CalendarClock } from 'lucide-react';
 import { printReceipt, printKitchenReceipt, printReceiptBrowser, getCafeAddress, CAFE_INFO } from '../lib/printer';
 import { formatIDR } from '../lib/format';
 import { logActivity } from '../lib/logger';
@@ -685,6 +685,16 @@ export function HistoryView({ isAdmin = false, currentUser = null }: HistoryView
                       </span>
                     )}
 
+                    {t.isBackdate && (
+                      <span
+                        className="bg-violet-100 text-violet-800 border border-violet-300 font-bold px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1"
+                        title={t.backdateReason ? `Alasan: ${t.backdateReason}` : 'Transaksi Susulan (Back Date)'}
+                      >
+                        <CalendarClock className="w-3 h-3 text-violet-600" />
+                        <span>Back Date</span>
+                      </span>
+                    )}
+
                     {t.tableNumber && (
                       <span className="bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2 py-0.5 rounded-md text-[11px]">
                         {t.tableNumber}
@@ -822,6 +832,26 @@ export function HistoryView({ isAdmin = false, currentUser = null }: HistoryView
                   <span>Waktu:</span>
                   <span>{viewingTx.createdAt ? format((viewingTx.inputDate || viewingTx.createdAt).toDate(), 'dd/MM/yyyy HH:mm') : '-'}</span>
                 </div>
+                {viewingTx.isBackdate && (
+                  <div className="p-2.5 rounded-xl bg-violet-50 border border-violet-200 text-xs text-violet-900 space-y-1 my-1.5">
+                    <div className="font-bold flex items-center justify-between text-violet-800">
+                      <span className="flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5 text-violet-600" />
+                        <span>Transaksi Susulan (Back Date)</span>
+                      </span>
+                    </div>
+                    {viewingTx.backdateReason && (
+                      <div className="text-[11px] text-violet-800">
+                        <strong>Alasan:</strong> {viewingTx.backdateReason}
+                      </div>
+                    )}
+                    {viewingTx.actualCreatedAt && (
+                      <div className="text-[10px] text-violet-600">
+                        Diinput sistem: {format(viewingTx.actualCreatedAt.toDate(), 'dd/MM/yyyy HH:mm')}{viewingTx.inputBy ? ` oleh ${viewingTx.inputBy}` : ''}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               
               <div className="border-t border-dashed border-slate-300 py-3 my-3 space-y-2.5">

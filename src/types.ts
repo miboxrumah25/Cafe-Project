@@ -74,6 +74,10 @@ export interface Transaction {
   orderNumber?: string;
   orderType?: 'dine-in' | 'takeaway' | 'grabfood'; // 'grabfood' represents Pesanan Online Aplikasi (grab, gojek, atau shopee)
   billType?: 'close_bill' | 'open_bill';
+  isBackdate?: boolean;
+  backdateReason?: string;
+  actualCreatedAt?: Timestamp;
+  inputBy?: string;
 }
 
 export interface OpenBillItem extends TransactionItem {
@@ -102,6 +106,7 @@ export interface OpenBill {
 
 export type LogAction = 
   | 'TRANSACTION_CREATE'
+  | 'BACKDATE_TRANSACTION_CREATE'
   | 'TRANSACTION_EDIT'
   | 'TRANSACTION_DELETE'
   | 'TRANSACTION_PRINT'
