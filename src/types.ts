@@ -70,8 +70,34 @@ export interface Transaction {
   createdAt: Timestamp;
   inputDate?: Timestamp;
   customerName?: string;
+  tableNumber?: string;
   orderNumber?: string;
   orderType?: 'dine-in' | 'takeaway' | 'grabfood'; // 'grabfood' represents Pesanan Online Aplikasi (grab, gojek, atau shopee)
+  billType?: 'close_bill' | 'open_bill';
+}
+
+export interface OpenBillItem extends TransactionItem {
+  printedToKitchen?: boolean;
+}
+
+export interface OpenBill {
+  id: string;
+  orderNumber: string;
+  orderType: 'dine-in' | 'takeaway' | 'grabfood';
+  customerName: string;
+  tableNumber?: string;
+  items: OpenBillItem[];
+  subtotal: number;
+  discountAmount?: number;
+  discountType?: 'nominal' | 'percent';
+  discountValue?: number;
+  discountReason?: string;
+  totalAmount: number;
+  status: 'open' | 'paid' | 'cancelled';
+  createdAt: Timestamp;
+  updatedAt?: Timestamp;
+  openedBy?: string;
+  notes?: string;
 }
 
 export type LogAction = 
@@ -79,6 +105,10 @@ export type LogAction =
   | 'TRANSACTION_EDIT'
   | 'TRANSACTION_DELETE'
   | 'TRANSACTION_PRINT'
+  | 'OPEN_BILL_CREATE'
+  | 'OPEN_BILL_UPDATE'
+  | 'OPEN_BILL_CANCEL'
+  | 'OPEN_BILL_PAY'
   | 'CASH_DRAWER_OPEN'
   | 'EXPENSE_CREATE'
   | 'EXPENSE_DELETE'

@@ -73,6 +73,24 @@
         "createdAt": { "type": "number", "description": "Timestamp" }
       },
       "required": ["action", "category", "description", "userName", "createdAt"]
+    },
+    "OpenBill": {
+      "title": "Open Bill",
+      "description": "Active unpaid table order (Pesan-Makan-Bayar) pending settlement.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 50 },
+        "orderType": { "type": "string", "enum": ["dine-in", "takeaway", "grabfood"] },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "tableNumber": { "type": "string", "maxLength": 50 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "paid", "cancelled"] },
+        "createdAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["orderNumber", "orderType", "customerName", "items", "totalAmount", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -83,6 +101,10 @@
     "/transactions/{transactionId}": {
       "schema": { "$ref": "#/entities/Transaction" },
       "description": "Contains all sales and purchase transactions for reporting."
+    },
+    "/open_bills/{billId}": {
+      "schema": { "$ref": "#/entities/OpenBill" },
+      "description": "Contains active unpaid open bills (Pesan-Makan-Bayar)."
     },
     "/employees/{employeeId}": {
       "schema": { "$ref": "#/entities/Employee" },

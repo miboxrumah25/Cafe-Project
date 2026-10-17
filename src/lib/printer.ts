@@ -1,4 +1,4 @@
-import { Transaction } from '../types';
+import { Transaction, TransactionItem } from '../types';
 import { formatIDR } from './format';
 import { getLogoData, isPrintLogoEnabled, setPrintLogoEnabled } from './logo-printer';
 
@@ -217,6 +217,7 @@ export async function printReceiptBrowser(transaction: Transaction) {
 
         <div class="row"><span>Order:</span><strong>${transaction.orderNumber || '-'}</strong></div>
         <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
+        ${transaction.tableNumber ? `<div class="row"><span>Meja :</span><strong>${transaction.tableNumber}</strong></div>` : ''}
         <div class="row"><span>Nama :</span><strong>${transaction.customerName || '-'}</strong></div>
         <div class="row"><span>Waktu:</span><span>${new Date().toLocaleString('id-ID')}</span></div>
 
@@ -727,6 +728,9 @@ export async function printReceipt(transaction: Transaction, triggerDrawerKick: 
     
     append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
     append(encoder.encode(`Tipe : ${getOrderTypeLabel(transaction.orderType)}\n`));
+    if (transaction.tableNumber) {
+      append(encoder.encode(`Meja : ${transaction.tableNumber}\n`));
+    }
     append(encoder.encode(`Nama : ${transaction.customerName || '-'}\n`));
     append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
     append(encoder.encode('--------------------------------\n'));
@@ -803,8 +807,17 @@ export async function printReceipt(transaction: Transaction, triggerDrawerKick: 
   }
 }
 
-export function printKitchenReceiptBrowser(transaction: Transaction) {
-  const itemsHtml = transaction.items.map(item => `
+export interface KitchenBillData {
+  orderNumber?: string;
+  orderType?: string;
+  customerName?: string;
+  tableNumber?: string;
+  items: TransactionItem[];
+  notes?: string;
+}
+
+export function printKitchenReceiptBrowser(bill: KitchenBillData, title: string = '--- STRUK DAPUR ---') {
+  const itemsHtml = (bill.items || []).map(item => `
     <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dotted #ccc;">
       <div style="font-size: 15px; font-weight: bold; color: #000;">
         <span style="display: inline-block; background: #000; color: #fff; padding: 2px 7px; border-radius: 4px; font-size: 14px; margin-right: 6px;">${item.qty}x</span>
@@ -818,7 +831,7 @@ export function printKitchenReceiptBrowser(transaction: Transaction) {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Dapur - ${transaction.orderNumber || 'Pesanan'}</title>
+        <title>Dapur - ${bill.orderNumber || 'Pesanan'}</title>
         <style>
           @page { size: 58mm auto; margin: 4mm; }
           body {
@@ -837,27 +850,28 @@ export function printKitchenReceiptBrowser(transaction: Transaction) {
       </head>
       <body>
         <div class="text-center">
-          <h2 style="margin: 0; font-size: 18px; letter-spacing: 1px;">--- STRUK DAPUR ---</h2>
+          <h2 style="margin: 0; font-size: 18px; letter-spacing: 1px;">${title}</h2>
         </div>
 
         <div class="divider"></div>
 
-        <div class="row"><span>Order:</span><strong>${transaction.orderNumber || '-'}</strong></div>
-        <div class="row"><span>Tipe :</span><strong>${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
-        <div class="row"><span>Nama :</span><strong>${transaction.customerName || '-'}</strong></div>
+        <div class="row"><span>Order:</span><strong>${bill.orderNumber || '-'}</strong></div>
+        <div class="row"><span>Tipe :</span><strong>${bill.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : bill.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
+        ${bill.tableNumber ? `<div class="row"><span>Meja :</span><strong>${bill.tableNumber}</strong></div>` : ''}
+        <div class="row"><span>Nama :</span><strong>${bill.customerName || '-'}</strong></div>
         <div class="row"><span>Waktu:</span><span>${new Date().toLocaleString('id-ID')}</span></div>
 
         <div class="divider"></div>
 
         <div style="margin: 8px 0;">
-          ${itemsHtml}
+          ${itemsHtml || '<div style="font-size: 12px; color: #000;">- Tidak ada item -</div>'}
         </div>
 
         <div class="divider"></div>
 
-        ${transaction.notes ? `
+        ${bill.notes ? `
           <div style="font-size: 12px; margin: 6px 0;">
-            <strong>Catatan:</strong> ${transaction.notes}
+            <strong>Catatan:</strong> ${bill.notes}
           </div>
           <div class="divider"></div>
         ` : ''}
@@ -878,10 +892,10 @@ export function printKitchenReceiptBrowser(transaction: Transaction) {
   printHtmlDoc(html);
 }
 
-export async function printKitchenReceipt(transaction: Transaction): Promise<boolean> {
+export async function printKitchenReceipt(bill: KitchenBillData, title: string = '--- DAPUR ---'): Promise<boolean> {
   if (!isBluetoothSupported()) {
     // Fallback to browser print if bluetooth is unsupported
-    printKitchenReceiptBrowser(transaction);
+    printKitchenReceiptBrowser(bill, title);
     return true;
   }
 
@@ -905,17 +919,20 @@ export async function printKitchenReceipt(transaction: Transaction): Promise<boo
     append(initCmd);
     append(alignCenter);
     append(doubleWidthHeight);
-    append(encoder.encode('--- DAPUR ---\n\n'));
+    append(encoder.encode(`${title}\n\n`));
     append(normalFont);
     append(alignLeft);
     
-    append(encoder.encode(`Order: ${transaction.orderNumber || '-'}\n`));
-    append(encoder.encode(`Tipe : ${transaction.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : transaction.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
-    append(encoder.encode(`Nama : ${transaction.customerName || '-'}\n`));
+    append(encoder.encode(`Order: ${bill.orderNumber || '-'}\n`));
+    append(encoder.encode(`Tipe : ${bill.orderType === 'grabfood' ? 'Pesanan Online Aplikasi (grab, gojek, atau shopee)' : bill.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
+    if (bill.tableNumber) {
+      append(encoder.encode(`Meja : ${bill.tableNumber}\n`));
+    }
+    append(encoder.encode(`Nama : ${bill.customerName || '-'}\n`));
     append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
     append(encoder.encode('--------------------------------\n'));
     
-    transaction.items.forEach(item => {
+    (bill.items || []).forEach(item => {
       append(encoder.encode(`[ ${item.qty}x ] ${item.name}\n`));
       if (item.notes) {
         append(encoder.encode(`  *Catatan: ${item.notes}\n`));
@@ -924,8 +941,8 @@ export async function printKitchenReceipt(transaction: Transaction): Promise<boo
     });
     
     append(encoder.encode('--------------------------------\n'));
-    if (transaction.notes) {
-      append(encoder.encode(`Catatan: ${transaction.notes}\n`));
+    if (bill.notes) {
+      append(encoder.encode(`Catatan: ${bill.notes}\n`));
       append(encoder.encode('--------------------------------\n'));
     }
     
@@ -941,7 +958,212 @@ export async function printKitchenReceipt(transaction: Transaction): Promise<boo
     }
     console.warn('Bluetooth kitchen print failed, falling back to browser print', error);
     try {
-      printKitchenReceiptBrowser(transaction);
+      printKitchenReceiptBrowser(bill, title);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export interface TemporaryBillData {
+  orderNumber?: string;
+  orderType?: string;
+  customerName?: string;
+  tableNumber?: string;
+  items: TransactionItem[];
+  subtotal?: number;
+  discountAmount?: number;
+  discountType?: 'nominal' | 'percent';
+  discountValue?: number;
+  discountReason?: string;
+  totalAmount: number;
+}
+
+export function printTemporaryBillBrowser(bill: TemporaryBillData) {
+  const itemsHtml = (bill.items || []).map(item => `
+    <div class="row">
+      <span>${item.qty}x ${item.name}</span>
+      <span>Rp. ${formatIDR(item.subtotal)}</span>
+    </div>
+    ${item.notes ? `<div style="font-size: 10px; color: #666; margin-left: 8px; margin-bottom: 2px;">*Catatan: ${item.notes}</div>` : ''}
+  `).join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>Slip Tagihan Sementara - ${bill.orderNumber || 'Kedai Cle and Gema'}</title>
+        <style>
+          @page { size: 58mm auto; margin: 3mm 2mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: 'Courier New', Courier, monospace, system-ui, sans-serif;
+            font-size: 12px;
+            line-height: 1.3;
+            color: #000;
+            background: #fff;
+            margin: 0;
+            padding: 4px 6px;
+            max-width: 320px;
+            width: 100%;
+          }
+          .text-center { text-align: center; }
+          .divider { border-top: 1px dashed #000; margin: 6px 0; }
+          .double-divider { border-top: 2px dashed #000; margin: 8px 0; }
+          .row { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 12px; color: #000; }
+        </style>
+      </head>
+      <body>
+        <div class="text-center">
+          <h2 style="margin: 0; font-size: 15px; font-weight: bold;">KEDAI CLE AND GEMA</h2>
+          <div style="font-size: 11px;">Masakan Penuh Cinta</div>
+          <div style="font-size: 11px; font-weight: bold; margin-top: 4px; padding: 2px; border: 1px dashed #000;">
+            *** SLIP TAGIHAN SEMENTARA ***<br/>
+            (BELUM LUNAS / BUKAN STRUK BAYAR)
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row"><span>Order:</span><strong>${bill.orderNumber || '-'}</strong></div>
+        <div class="row"><span>Tipe :</span><strong>${bill.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : bill.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</strong></div>
+        ${bill.tableNumber ? `<div class="row"><span>Meja :</span><strong>${bill.tableNumber}</strong></div>` : ''}
+        <div class="row"><span>Nama :</span><strong>${bill.customerName || '-'}</strong></div>
+        <div class="row"><span>Waktu:</span><span>${new Date().toLocaleString('id-ID')}</span></div>
+
+        <div class="divider"></div>
+
+        <div style="margin: 6px 0;">
+          ${itemsHtml || '<div style="font-size: 12px; color: #000;">- Tidak ada item -</div>'}
+        </div>
+
+        <div class="double-divider"></div>
+
+        ${bill.discountAmount && bill.discountAmount > 0 ? `
+        <div class="row" style="font-size: 12px;">
+          <span>SUBTOTAL:</span>
+          <span>Rp. ${formatIDR(bill.subtotal || (bill.totalAmount + bill.discountAmount))}</span>
+        </div>
+        <div class="row" style="font-size: 12px; color: #b91c1c;">
+          <span>DISKON${bill.discountType === 'percent' && bill.discountValue ? ` (${bill.discountValue}%)` : ''}:</span>
+          <span>-Rp. ${formatIDR(bill.discountAmount)}</span>
+        </div>
+        ${bill.discountReason ? `<div style="font-size: 11px; color: #555; text-align: right; margin-bottom: 2px;">*${bill.discountReason}</div>` : ''}
+        <div class="divider"></div>
+        ` : ''}
+
+        <div class="row" style="font-size: 14px; font-weight: bold;">
+          <span>TOTAL:</span>
+          <span>Rp. ${formatIDR(bill.totalAmount)}</span>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="text-center" style="margin-top: 8px; font-size: 11px;">
+          <div>Silakan bawa slip ini ke kasir untuk melakukan pembayaran.</div>
+          <div style="font-weight: bold; margin-top: 2px;">Terima Kasih! :)</div>
+        </div>
+      </body>
+    </html>
+  `;
+  printHtmlDoc(html);
+}
+
+export async function printTemporaryBill(bill: TemporaryBillData): Promise<boolean> {
+  if (!isBluetoothSupported()) {
+    printTemporaryBillBrowser(bill);
+    return true;
+  }
+
+  try {
+    const encoder = new TextEncoder();
+    const initCmd = new Uint8Array([0x1b, 0x40]);
+    const alignCenter = new Uint8Array([0x1b, 0x61, 0x01]);
+    const alignLeft = new Uint8Array([0x1b, 0x61, 0x00]);
+    const boldOn = new Uint8Array([0x1b, 0x45, 0x01]);
+    const boldOff = new Uint8Array([0x1b, 0x45, 0x00]);
+
+    let printData = new Uint8Array(0);
+    const append = (data: Uint8Array) => {
+      const newData = new Uint8Array(printData.length + data.length);
+      newData.set(printData);
+      newData.set(data, printData.length);
+      printData = newData;
+    };
+
+    append(initCmd);
+    append(alignCenter);
+    append(boldOn);
+    append(encoder.encode('================================\n'));
+    append(encoder.encode('       KEDAI CLE AND GEMA       \n'));
+    append(boldOff);
+    append(encoder.encode('      Masakan Penuh Cinta       \n'));
+    append(encoder.encode('--------------------------------\n'));
+    append(boldOn);
+    append(encoder.encode(' *** TAGIHAN SEMENTARA *** \n'));
+    append(encoder.encode('(BELUM LUNAS - BUKAN BUKTI BAYAR)\n'));
+    append(boldOff);
+    append(encoder.encode('================================\n\n'));
+    append(alignLeft);
+
+    append(encoder.encode(`Order: ${bill.orderNumber || '-'}\n`));
+    append(encoder.encode(`Tipe : ${bill.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : bill.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}\n`));
+    if (bill.tableNumber) {
+      append(encoder.encode(`Meja : ${bill.tableNumber}\n`));
+    }
+    append(encoder.encode(`Nama : ${bill.customerName || '-'}\n`));
+    append(encoder.encode(`Waktu: ${new Date().toLocaleString('id-ID')}\n`));
+    append(encoder.encode('--------------------------------\n'));
+
+    (bill.items || []).forEach(item => {
+      const qty = item.qty || 1;
+      const price = item.price || 0;
+      const subtotal = item.subtotal || (qty * price);
+
+      append(boldOn);
+      append(encoder.encode(`${item.name}\n`));
+      append(boldOff);
+      if (item.notes) {
+        append(encoder.encode(`  *Catatan: ${item.notes}\n`));
+      }
+      const left = `  ${qty}x @ Rp. ${formatIDR(price)}`;
+      const right = `Rp. ${formatIDR(subtotal)}`;
+      append(encoder.encode(formatRow32(left, right) + '\n'));
+    });
+
+    append(encoder.encode('--------------------------------\n'));
+    if (bill.discountAmount && bill.discountAmount > 0) {
+      const subtotalVal = bill.subtotal || (bill.totalAmount + bill.discountAmount);
+      append(encoder.encode(formatRow32('SUBTOTAL', `Rp. ${formatIDR(subtotalVal)}`) + '\n'));
+      const discLabel = bill.discountType === 'percent' && bill.discountValue 
+        ? `DISKON (${bill.discountValue}%)` 
+        : 'DISKON';
+      append(encoder.encode(formatRow32(discLabel, `-Rp. ${formatIDR(bill.discountAmount)}`) + '\n'));
+      if (bill.discountReason) {
+        append(encoder.encode(`  *${bill.discountReason}\n`));
+      }
+      append(encoder.encode('--------------------------------\n'));
+    }
+    append(boldOn);
+    append(encoder.encode(formatRow32('TOTAL', `Rp. ${formatIDR(bill.totalAmount)}`) + '\n'));
+    append(boldOff);
+    append(encoder.encode('--------------------------------\n'));
+
+    append(alignCenter);
+    append(encoder.encode('Silakan bayar di kasir.\n'));
+    append(boldOn);
+    append(encoder.encode('Terima Kasih!\n\n\n\n'));
+    append(boldOff);
+
+    await sendEscPosToBluetooth(printData);
+    return true;
+  } catch (error: any) {
+    if (isUserCancellation(error)) return false;
+    console.warn('Bluetooth print temporary bill failed, falling back to browser print', error);
+    try {
+      printTemporaryBillBrowser(bill);
       return true;
     } catch {
       return false;

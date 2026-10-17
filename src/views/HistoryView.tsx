@@ -679,6 +679,18 @@ export function HistoryView({ isAdmin = false, currentUser = null }: HistoryView
                       </span>
                     )}
 
+                    {t.billType === 'open_bill' && (
+                      <span className="bg-amber-100 text-amber-800 border border-amber-300 font-bold px-2 py-0.5 rounded-md text-[11px]">
+                        Open Bill
+                      </span>
+                    )}
+
+                    {t.tableNumber && (
+                      <span className="bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2 py-0.5 rounded-md text-[11px]">
+                        {t.tableNumber}
+                      </span>
+                    )}
+
                     {/* Customer Name */}
                     <span className="font-bold text-slate-800 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-lg text-xs">
                       <User className="w-3 h-3 text-slate-500" />
@@ -790,6 +802,18 @@ export function HistoryView({ isAdmin = false, currentUser = null }: HistoryView
                   <span>Tipe:</span>
                   <span className="font-bold text-slate-900">{viewingTx.orderType === 'grabfood' ? 'Pesanan Online Aplikasi' : viewingTx.orderType === 'takeaway' ? 'Dibungkus' : 'Makan di Tempat'}</span>
                 </div>
+                {viewingTx.billType === 'open_bill' && (
+                  <div className="flex justify-between">
+                    <span>Alur Order:</span>
+                    <span className="font-bold text-amber-800">Open Bill (Pesan-Makan-Bayar)</span>
+                  </div>
+                )}
+                {viewingTx.tableNumber && (
+                  <div className="flex justify-between">
+                    <span>No. Meja:</span>
+                    <span className="font-bold text-slate-900">{viewingTx.tableNumber}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
                   <span className="font-bold text-slate-900">{viewingTx.customerName || 'Pelanggan Umum'}</span>
